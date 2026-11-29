@@ -1,0 +1,303 @@
+-- Candidate-only concurrency hardening for competition registration.
+-- Do not apply to production until the isolated integration tests pass and
+-- the production migration baseline is explicitly reconciled.
+BEGIN;
+
+-- Serialize all capacity-affecting registration writes per competition.
+-- Cancellation/rejection also takes this lock so a simultaneous promotion
+-- cannot race a seat being released.
+CREATE OR REPLACE FUNCTION public.check_competition_registration_rules()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  c public.competitions%rowtype;
+  active_count integer;
+  next_status text;
+BEGIN
+  SELECT *
+    INTO c
+    FROM public.competitions
+   WHERE id = NEW.competition_id
+   FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '找不到活動／比賽';
+  END IF;
+
+  IF NEW.status IN ('cancelled', 'rejected') THEN
+    RETURN NEW;
+  END IF;
+
+  IF c.registration_deadline IS NOT NULL
+     AND now() > c.registration_deadline THEN
+    RAISE EXCEPTION '報名已截止';
+  END IF;
+
+  IF c.registration_capacity IS NOT NULL
+     AND c.registration_capacity > 0 THEN
+    SELECT count(*)::integer
+      INTO active_count
+      FROM public.competition_registrations
+     WHERE competition_id = NEW.competition_id
+       AND user_id <> NEW.user_id
+       AND status IN ('active', 'pending', 'approved');
+
+    IF active_count >= c.registration_capacity THEN
+      RAISE EXCEPTION '報名名額已滿';
+    END IF;
+  END IF;
+
+  next_status := CASE
+    WHEN c.registration_approval THEN 'pending'
+    ELSE 'approved'
+  END;
+
+  IF TG_OP = 'INSERT' THEN
+    NEW.status := next_status;
+  ELSIF TG_OP = 'UPDATE' AND NEW.status = 'active' THEN
+    NEW.status := next_status;
+  END IF;
+
+  RETURN NEW;
+END;
+$function$;
+
+-- The competition row is the common mutex for registration and waitlist
+-- joins. This also serializes MAX(position)+1 allocation and reactivation.
+CREATE OR REPLACE FUNCTION public.join_competition_waitlist(
+  p_competition_id uuid,
+  p_note text DEFAULT NULL::text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_user uuid := auth.uid();
+  v_comp public.competitions%rowtype;
+  v_profile public.profiles%rowtype;
+  v_email text;
+  v_existing public.competition_waitlist%rowtype;
+  v_registered integer;
+  v_position integer;
+  v_row public.competition_waitlist%rowtype;
+BEGIN
+  IF v_user IS NULL THEN
+    RAISE EXCEPTION '請先登入會員帳號';
+  END IF;
+
+  SELECT *
+    INTO v_comp
+    FROM public.competitions
+   WHERE id = p_competition_id
+     AND published = true
+   FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '找不到已公布的活動';
+  END IF;
+
+  IF NOT coalesce(v_comp.waitlist_enabled, true) THEN
+    RAISE EXCEPTION '此活動未開放候補';
+  END IF;
+
+  IF v_comp.registration_deadline IS NOT NULL
+     AND now() > v_comp.registration_deadline THEN
+    RAISE EXCEPTION '報名已截止';
+  END IF;
+
+  IF v_comp.registration_capacity IS NULL THEN
+    RAISE EXCEPTION '此活動沒有設定名額上限';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM public.competition_registrations r
+     WHERE r.competition_id = p_competition_id
+       AND r.user_id = v_user
+       AND r.status IN ('active', 'approved', 'pending')
+  ) THEN
+    RAISE EXCEPTION '你已經有這場活動的報名紀錄';
+  END IF;
+
+  SELECT *
+    INTO v_existing
+    FROM public.competition_waitlist
+   WHERE competition_id = p_competition_id
+     AND user_id = v_user;
+
+  IF FOUND AND v_existing.status = 'waiting' THEN
+    RETURN jsonb_build_object(
+      'success', true,
+      'already', true,
+      'waitlist_id', v_existing.id,
+      'position', v_existing.position,
+      'status', v_existing.status
+    );
+  END IF;
+
+  SELECT count(*)::integer
+    INTO v_registered
+    FROM public.competition_registrations
+   WHERE competition_id = p_competition_id
+     AND status IN ('active', 'approved', 'pending');
+
+  IF v_registered < v_comp.registration_capacity THEN
+    RAISE EXCEPTION '目前仍有名額，可以直接報名';
+  END IF;
+
+  SELECT *
+    INTO v_profile
+    FROM public.profiles
+   WHERE id = v_user;
+
+  SELECT email
+    INTO v_email
+    FROM auth.users
+   WHERE id = v_user;
+
+  SELECT coalesce(max(position), 0) + 1
+    INTO v_position
+    FROM public.competition_waitlist
+   WHERE competition_id = p_competition_id;
+
+  IF v_existing.id IS NOT NULL THEN
+    UPDATE public.competition_waitlist
+       SET status = 'waiting',
+           position = v_position,
+           created_at = now(),
+           promoted_at = NULL,
+           note = nullif(trim(coalesce(p_note, '')), '')
+     WHERE id = v_existing.id
+     RETURNING * INTO v_row;
+  ELSE
+    INSERT INTO public.competition_waitlist(
+      competition_id, user_id, member_no, nickname, email, note, position
+    )
+    VALUES (
+      p_competition_id, v_user, v_profile.member_no, v_profile.nickname,
+      v_email, nullif(trim(coalesce(p_note, '')), ''), v_position
+    )
+    RETURNING * INTO v_row;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'already', false,
+    'waitlist_id', v_row.id,
+    'position', v_row.position,
+    'status', v_row.status
+  );
+END;
+$function$;
+
+-- Always acquire locks in the same order: competition, then waitlist row.
+-- This avoids the old waitlist->competition order and serializes promotions
+-- against direct registrations, waitlist joins, and cancellations.
+CREATE OR REPLACE FUNCTION public.admin_promote_competition_waitlist(
+  p_waitlist_id uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_admin uuid := auth.uid();
+  v_wait public.competition_waitlist%rowtype;
+  v_comp public.competitions%rowtype;
+  v_count integer;
+  v_reg public.competition_registrations%rowtype;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles
+     WHERE id = v_admin AND role = 'admin'
+  ) THEN
+    RAISE EXCEPTION '只有管理員可以遞補候補會員';
+  END IF;
+
+  -- Read the competition id without taking the waitlist lock first.
+  SELECT *
+    INTO v_wait
+    FROM public.competition_waitlist
+   WHERE id = p_waitlist_id
+     AND status = 'waiting';
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '找不到等待中的候補';
+  END IF;
+
+  SELECT *
+    INTO v_comp
+    FROM public.competitions
+   WHERE id = v_wait.competition_id
+   FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '找不到活動';
+  END IF;
+
+  -- Re-check after acquiring the competition mutex. Another admin may have
+  -- promoted/cancelled this row while this transaction waited.
+  SELECT *
+    INTO v_wait
+    FROM public.competition_waitlist
+   WHERE id = p_waitlist_id
+     AND competition_id = v_comp.id
+     AND status = 'waiting'
+   FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '候補狀態已變更，請重新整理';
+  END IF;
+
+  IF v_comp.registration_capacity IS NULL THEN
+    RAISE EXCEPTION '此活動沒有設定名額上限';
+  END IF;
+
+  SELECT count(*)::integer
+    INTO v_count
+    FROM public.competition_registrations
+   WHERE competition_id = v_comp.id
+     AND status IN ('active', 'approved', 'pending');
+
+  IF v_count >= v_comp.registration_capacity THEN
+    RAISE EXCEPTION '目前仍沒有空缺名額';
+  END IF;
+
+  INSERT INTO public.competition_registrations(
+    competition_id, user_id, member_no, nickname, email, note, status,
+    custom_fields
+  )
+  VALUES (
+    v_comp.id, v_wait.user_id, v_wait.member_no, v_wait.nickname,
+    v_wait.email, v_wait.note,
+    CASE WHEN coalesce(v_comp.registration_approval, false)
+         THEN 'pending' ELSE 'active' END,
+    '{}'::jsonb
+  )
+  RETURNING * INTO v_reg;
+
+  UPDATE public.competition_waitlist
+     SET status = 'promoted',
+         promoted_at = now()
+   WHERE id = v_wait.id;
+
+  -- The registration trigger may normalize 'active' to 'approved'.
+  RETURN jsonb_build_object(
+    'success', true,
+    'registration_id', v_reg.id,
+    'user_id', v_wait.user_id,
+    'status', v_reg.status
+  );
+EXCEPTION
+  WHEN unique_violation THEN
+    RAISE EXCEPTION '此會員已經有報名紀錄';
+END;
+$function$;
+
+COMMIT;
