@@ -224,14 +224,14 @@ VALUES('10000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000
 -- Success: points, coupon, redemption row and reward counter move together.
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
 DO $success$
-DECLARE result jsonb; coupon_id uuid;
+DECLARE result jsonb; v_coupon_id uuid;
 BEGIN
   result:=public.redeem_growth_reward('10000000-0000-4000-8000-000000000001');
-  coupon_id:=(result->>'coupon_id')::uuid;
+  v_coupon_id:=(result->>'coupon_id')::uuid;
   IF result->>'success'<>'true'
      OR (SELECT growth_points FROM public.profiles WHERE id=auth.uid())<>70
-     OR (SELECT count(*) FROM public.coupons WHERE id=coupon_id AND user_id=auth.uid() AND used=false)<>1
-     OR (SELECT count(*) FROM public.growth_reward_redemptions WHERE reward_id='10000000-0000-4000-8000-000000000001' AND user_id=auth.uid() AND coupon_id=coupon_id AND status='redeemed')<>1
+     OR (SELECT count(*) FROM public.coupons WHERE id=v_coupon_id AND user_id=auth.uid() AND used=false)<>1
+     OR (SELECT count(*) FROM public.growth_reward_redemptions WHERE reward_id='10000000-0000-4000-8000-000000000001' AND user_id=auth.uid() AND coupon_id=v_coupon_id AND status='redeemed')<>1
      OR (SELECT redeemed_count FROM public.growth_rewards WHERE id='10000000-0000-4000-8000-000000000001')<>1
      OR (SELECT count(*) FROM public.growth_point_transactions WHERE user_id=auth.uid() AND amount=-30)<>1 THEN
     RAISE EXCEPTION 'FAIL: successful redemption did not update points/coupon/ledger/counter consistently';
