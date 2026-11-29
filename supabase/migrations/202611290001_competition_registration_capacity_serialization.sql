@@ -58,6 +58,11 @@ BEGIN
       RETURN NEW;
     END IF;
 
+    IF NEW.status = 'active' AND OLD.status IN ('cancelled', 'rejected')
+       AND current_setting('app.registration_reactivation_authorized', true) IS DISTINCT FROM 'true' THEN
+      RAISE EXCEPTION '請使用安全的重新報名流程';
+    END IF;
+
     IF NEW.status <> 'active' THEN
       RAISE EXCEPTION '不允許的報名狀態變更';
     END IF;
@@ -105,6 +110,86 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+
+-- Reactivate only after taking the competition mutex. A direct REST PATCH
+-- locks the registration row before its trigger and would invert promotion's
+-- competition->registration lock order.
+CREATE OR REPLACE FUNCTION public.reactivate_competition_registration(
+  p_competition_id uuid,
+  p_nickname text,
+  p_note text DEFAULT NULL::text,
+  p_custom_fields jsonb DEFAULT '{}'::jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_user uuid := auth.uid();
+  v_comp public.competitions%rowtype;
+  v_profile public.profiles%rowtype;
+  v_reg public.competition_registrations%rowtype;
+  v_email text;
+  v_custom_fields jsonb := coalesce(p_custom_fields, '{}'::jsonb);
+BEGIN
+  IF v_user IS NULL THEN RAISE EXCEPTION '請先登入會員帳號'; END IF;
+  IF nullif(btrim(p_nickname), '') IS NULL THEN RAISE EXCEPTION '請輸入暱稱'; END IF;
+  IF jsonb_typeof(v_custom_fields) IS DISTINCT FROM 'object' THEN
+    RAISE EXCEPTION '報名自訂欄位格式錯誤';
+  END IF;
+
+  SELECT * INTO v_comp
+    FROM public.competitions
+   WHERE id = p_competition_id AND published = true
+   FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION '找不到已公布的活動'; END IF;
+  IF v_comp.registration_deadline IS NOT NULL AND now() > v_comp.registration_deadline THEN
+    RAISE EXCEPTION '報名已截止';
+  END IF;
+
+  SELECT * INTO v_profile FROM public.profiles WHERE id = v_user;
+  IF NOT FOUND THEN RAISE EXCEPTION '找不到會員資料'; END IF;
+  SELECT email INTO v_email FROM auth.users WHERE id = v_user;
+
+  SELECT * INTO v_reg
+    FROM public.competition_registrations
+   WHERE competition_id = p_competition_id AND user_id = v_user
+   FOR UPDATE;
+  IF NOT FOUND OR v_reg.status NOT IN ('cancelled', 'rejected') THEN
+    RAISE EXCEPTION '找不到可重新啟用的報名紀錄';
+  END IF;
+
+  IF v_comp.registration_capacity IS NOT NULL AND v_comp.registration_capacity > 0
+     AND (SELECT count(*) FROM public.competition_registrations
+          WHERE competition_id = p_competition_id
+            AND user_id <> v_user
+            AND status IN ('active', 'pending', 'approved')) >= v_comp.registration_capacity THEN
+    RAISE EXCEPTION '報名名額已滿';
+  END IF;
+
+  PERFORM set_config('app.registration_reactivation_authorized', 'true', true);
+  UPDATE public.competition_registrations
+     SET member_no = v_profile.member_no,
+         nickname = btrim(p_nickname),
+         email = v_email,
+         note = nullif(btrim(coalesce(p_note, '')), ''),
+         custom_fields = v_custom_fields,
+         status = 'active',
+         cancelled_at = NULL
+   WHERE id = v_reg.id
+   RETURNING * INTO v_reg;
+  PERFORM set_config('app.registration_reactivation_authorized', 'false', true);
+
+  -- This is an UPDATE, so the existing AFTER INSERT growth reward trigger
+  -- is not fired and cannot issue duplicate registration points.
+  RETURN jsonb_build_object('success', true, 'registration_id', v_reg.id, 'status', v_reg.status);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.reactivate_competition_registration(uuid, text, text, jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.reactivate_competition_registration(uuid, text, text, jsonb) FROM anon;
+GRANT EXECUTE ON FUNCTION public.reactivate_competition_registration(uuid, text, text, jsonb) TO authenticated;
 
 -- The competition row is the common mutex for registration and waitlist
 -- joins. This also serializes MAX(position)+1 allocation and reactivation.
@@ -417,6 +502,7 @@ BEGIN
       RAISE EXCEPTION '此會員已有有效報名紀錄';
     END IF;
 
+    PERFORM set_config('app.registration_reactivation_authorized', 'true', true);
     UPDATE public.competition_registrations
        SET member_no = coalesce(v_wait.member_no, v_profile.member_no),
            nickname = v_nickname,
@@ -427,6 +513,7 @@ BEGIN
            cancelled_at = NULL
      WHERE id = v_reg.id
      RETURNING * INTO v_reg;
+    PERFORM set_config('app.registration_reactivation_authorized', 'false', true);
   ELSE
     INSERT INTO public.competition_registrations(
       competition_id, user_id, member_no, nickname, email, note, status,
