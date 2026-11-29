@@ -442,11 +442,31 @@ async function getMyWaitlist(competitionId){
 async function refreshRegistrationCapacity(c,box){
   const info=box.querySelector('[data-capacity-info]'), wait=box.querySelector('[data-waitlist-box]');
   if(!info||!wait)return;
-  // RLS limits ordinary members to their own registration rows, so a browser-side
-  // count cannot represent the competition's true capacity. Let the database
-  // registration trigger make the authoritative capacity decision.
-  info.textContent=c.registration_capacity?'名額將由系統於送出報名時即時確認。':'';
+  if(!c.registration_capacity){info.textContent='';wait.innerHTML='';return;}
+  // RLS limits members to their own registrations; never derive global capacity from client-visible rows.
+  info.textContent='名額由系統於送出報名時即時確認。';
   wait.innerHTML='';
+  if(c.waitlist_enabled===false)return;
+  const own=await getMyRegistration(c.id);
+  if(['active','approved','pending'].includes(own?.status||''))return;
+  const wl=await getMyWaitlist(c.id);
+  if(wl?.status==='waiting'){
+    wait.innerHTML='<div class="registrationStatus">🕐 你目前在候補第 '+esc(wl.position)+' 位</div>';
+    return;
+  }
+  if(wl?.status==='promoted'){
+    wait.innerHTML='<div class="registrationStatus">🟢 你已由候補遞補，請重新整理查看報名狀態。</div>';
+    return;
+  }
+  wait.innerHTML='<div class="competitionActions"><button class="btn secondary" type="button" data-join-waitlist>🕐 若名額已滿，加入候補</button></div>';
+  wait.querySelector('[data-join-waitlist]')?.addEventListener('click',async()=>{
+    const b=wait.querySelector('[data-join-waitlist]');b.disabled=true;b.textContent='加入中…';
+    const rr=await fetch(SUPABASE_URL+'/rest/v1/rpc/join_competition_waitlist',{method:'POST',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify({p_competition_id:c.id,p_note:null})});
+    const d=await rr.json().catch(()=>({}));
+    if(!rr.ok){box.querySelector('[data-reg-msg]').textContent='❌ '+(d.message||d.hint||'目前無法加入候補');b.disabled=false;b.textContent='🕐 若名額已滿，加入候補';return}
+    box.querySelector('[data-reg-msg]').textContent=d.already?'ℹ️ 你已在候補名單中。':'✅ 已加入候補，第 '+d.position+' 位。';
+    await refreshRegistrationCapacity(c,box);
+  });
 }
 async function prepareRegistrationBox(c,box){
   if(!box||!visitorToken())return;
