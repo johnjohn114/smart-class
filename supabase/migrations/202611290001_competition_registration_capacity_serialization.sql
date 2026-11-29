@@ -4,8 +4,10 @@
 BEGIN;
 
 -- Serialize all capacity-affecting registration writes per competition.
--- Cancellation/rejection takes this lock so a simultaneous promotion
--- cannot race a seat being released.
+-- Cancellation/rejection intentionally do not take this row lock:
+-- UPDATE already owns the registration row, and promotion locks competition
+-- then registration. A concurrent capacity check can conservatively reject
+-- a newly freed seat, but cannot overbook it.
 CREATE OR REPLACE FUNCTION public.check_competition_registration_rules()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -31,16 +33,11 @@ BEGIN
     END IF;
 
     IF NEW.status = 'cancelled' THEN
-      -- Releasing a seat must use the same competition mutex as registrations
-      -- and promotions, while remaining allowed after the public deadline.
-      SELECT *
-        INTO c
-        FROM public.competitions
-       WHERE id = NEW.competition_id
-       FOR UPDATE;
-      IF NOT FOUND THEN
-        RAISE EXCEPTION '找不到活動／比賽';
-      END IF;
+      -- Do not lock the competition row here: UPDATE already holds the
+      -- registration row, while promotion locks competition then registration.
+      -- Keeping cancellation lock-free avoids a row/competition deadlock.
+      -- A concurrent seat check may conservatively see the old active row,
+      -- but cannot overbook capacity.
       RETURN NEW;
     END IF;
 
@@ -55,17 +52,9 @@ BEGIN
       ) THEN
         RAISE EXCEPTION '只有管理員可以審核報名';
       END IF;
-      IF NEW.status = 'rejected' THEN
-        -- Rejection releases a reserved pending seat; serialize that release.
-        SELECT *
-          INTO c
-          FROM public.competitions
-         WHERE id = NEW.competition_id
-         FOR UPDATE;
-        IF NOT FOUND THEN
-          RAISE EXCEPTION '找不到活動／比賽';
-        END IF;
-      END IF;
+      -- Review transitions do not acquire the competition lock because
+      -- the registration row is already locked by UPDATE. This avoids
+      -- inversion with promotion (competition first, registration second).
       RETURN NEW;
     END IF;
 
