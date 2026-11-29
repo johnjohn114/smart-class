@@ -497,12 +497,17 @@ async function submitRegistration(c,box){
   const profile=await loadRegistrationProfile(); if(!profile){box.querySelector('[data-reg-msg]').textContent='請先登入。';return}
   const nickname=box.querySelector('[data-reg-nickname]')?.value.trim()||''; const note=box.querySelector('[data-reg-note]')?.value.trim()||null; if(!nickname){box.querySelector('[data-reg-msg]').textContent='請輸入暱稱。';return}
   const existing=await getMyRegistration(c.id); const custom_fields=collectCustomFields(box);
-  const url=SUPABASE_URL+'/rest/v1/competition_registrations'+(existing?'?id=eq.'+encodeURIComponent(existing.id):'');
   const isReactivation=existing&&!['active','pending','approved'].includes(existing.status);
   const registrationPayload={member_no:profile.member_no,nickname,email:profile.email,note,custom_fields};
-  // Preserve pending/approved/active status on edits; only cancelled/rejected rows need reactivation.
-  if(isReactivation){registrationPayload.status='active';registrationPayload.cancelled_at=null;}
-  const opts=existing?{method:'PATCH',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify(registrationPayload)}:{method:'POST',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify({competition_id:c.id,user_id:profile.id,member_no:profile.member_no,nickname,email:profile.email,note,custom_fields,status:'active'})};
+  // Reactivation uses an RPC that locks the competition before the registration row.
+  const url=isReactivation
+    ?SUPABASE_URL+'/rest/v1/rpc/reactivate_competition_registration'
+    :SUPABASE_URL+'/rest/v1/competition_registrations'+(existing?'?id=eq.'+encodeURIComponent(existing.id):'');
+  const opts=isReactivation
+    ?{method:'POST',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify({p_competition_id:c.id,p_nickname:nickname,p_note:note,p_custom_fields:custom_fields})}
+    :existing
+      ?{method:'PATCH',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify(registrationPayload)}
+      :{method:'POST',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify({competition_id:c.id,user_id:profile.id,member_no:profile.member_no,nickname,email:profile.email,note,custom_fields,status:'active'})};
   const r=await fetch(url,opts); const d=await r.json().catch(()=>({})); const msgEl=box.querySelector('[data-reg-msg]');
   if(!r.ok){msgEl.textContent='❌ '+(d.message||d.hint||'報名失敗，請稍後再試。');return}
   const resultStatus=(Array.isArray(d)?d[0]?.status:d?.status)||null; msgEl.textContent=resultStatus==='pending'?'✅ 已送出報名，等待管理員審核。':resultStatus==='approved'?'✅ '+(existing?'已重新報名並通過！':'報名成功！'):'✅ '+(existing?'報名資料已重新送出。':'報名已送出。'); await createMemberNotification('📝 '+c.name+' 報名結果',resultStatus==='pending'?'報名已送出，等待管理員審核。':resultStatus==='approved'?'報名已成功。':'報名已送出，請查看報名狀態。'); await prepareRegistrationBox(c,box); loadMyCompetitions();
