@@ -161,6 +161,23 @@ BEGIN
 END
 $post_deadline_review$;
 
+-- A member editing an already-approved row after the deadline must keep the
+-- approved state (the frontend omits status for ordinary edits).
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',false);
+UPDATE public.competition_registrations
+SET note='核准後截止日仍可修改資料'
+WHERE competition_id='10000000-0000-4000-8000-000000000002'
+  AND user_id='00000000-0000-4000-8000-000000000004';
+DO $approved_edit_after_deadline$
+BEGIN
+  IF (SELECT status FROM public.competition_registrations
+      WHERE competition_id='10000000-0000-4000-8000-000000000002'
+        AND user_id='00000000-0000-4000-8000-000000000004') <> 'approved' THEN
+    RAISE EXCEPTION 'editing approved registration changed its status';
+  END IF;
+END
+$approved_edit_after_deadline$;
+
 -- Even a status-preserving update cannot move a registration to another event.
 INSERT INTO public.competitions(id,name,registration_capacity)
 VALUES('10000000-0000-4000-8000-000000000006','不可轉移測試',5);
