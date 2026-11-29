@@ -152,8 +152,96 @@ GROUP BY a.user_id,p.nickname;
 \ir ../../migrations/202611250001_protect_profile_fields_growth_system_updates.sql
 \ir ../../migrations/202611250002_admin_growth_reward_null_auth_guard.sql
 \ir ../../migrations/202611250003_growth_achievement_user_scope_guard.sql
+
+-- Recreate the production daily-activity uniqueness invariant from the
+-- 2026-11-08 schema snapshot. The base authorization fixture intentionally
+-- keeps this table minimal, so the full release-chain fixture completes it.
+ALTER TABLE public.growth_activity_days
+  ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'visit';
+ALTER TABLE public.growth_activity_days
+  ADD CONSTRAINT ci_growth_activity_days_user_date_pk
+  PRIMARY KEY (user_id, activity_date);
+
+-- Production baseline RPC (2026-11-08 schema snapshot). It is created after
+-- the user-scope migration so its dependency is the hardened achievement RPC,
+-- and before migration 004 so the intended authenticated EXECUTE grant is
+-- included in the SECURITY DEFINER allowlist.
+CREATE OR REPLACE FUNCTION public.record_growth_activity()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  uid uuid := auth.uid();
+  d date := current_date;
+  streak integer := 0;
+  days integer := 0;
+  cur date;
+  new_achievements integer := 0;
+BEGIN
+  IF uid IS NULL THEN RAISE EXCEPTION '請先登入'; END IF;
+
+  INSERT INTO public.growth_activity_days(user_id, activity_date, source)
+  VALUES(uid, d, 'visit')
+  ON CONFLICT DO NOTHING;
+
+  SELECT count(*) INTO days
+  FROM public.growth_activity_days
+  WHERE user_id=uid
+    AND activity_date >= date_trunc('month', current_date)::date;
+
+  cur := d;
+  WHILE EXISTS (
+    SELECT 1 FROM public.growth_activity_days
+    WHERE user_id=uid AND activity_date=cur
+  ) LOOP
+    streak := streak + 1;
+    cur := cur - 1;
+  END LOOP;
+
+  new_achievements := public.check_growth_achievements(uid);
+  RETURN jsonb_build_object(
+    'active_days', days,
+    'login_streak', streak,
+    'new_achievements', new_achievements
+  );
+END;
+$function$;
+
 \ir ../../migrations/202611250004_security_definer_execution_scope_guard.sql
 \ir ../../migrations/202611250005_activity_member_stats_and_public_leaderboard.sql
+
+-- Repeated same-day activity recording is idempotent and returns stable
+-- active-day and login-streak counts.
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000070',false);
+SET ROLE authenticated;
+SELECT public.record_growth_activity();
+SELECT public.record_growth_activity();
+RESET ROLE;
+
+DO $daily_activity_idempotency$
+DECLARE
+  first_row_count integer;
+  current_month_days integer;
+BEGIN
+  SELECT count(*) INTO first_row_count
+  FROM public.growth_activity_days
+  WHERE user_id='00000000-0000-4000-8000-000000000070'
+    AND activity_date=current_date;
+  SELECT count(*) INTO current_month_days
+  FROM public.growth_activity_days
+  WHERE user_id='00000000-0000-4000-8000-000000000070'
+    AND activity_date >= date_trunc('month',current_date)::date;
+
+  IF first_row_count <> 1 THEN
+    RAISE EXCEPTION 'same-day activity retry created % rows; expected exactly one', first_row_count;
+  END IF;
+  IF current_month_days <> 1 THEN
+    RAISE EXCEPTION 'same-day activity retry counted % active days; expected exactly one', current_month_days;
+  END IF;
+END
+$daily_activity_idempotency$;
 
 -- Final ownership and ACL assertions.
 DO $final_acl$
