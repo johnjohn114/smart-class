@@ -237,6 +237,11 @@ BEGIN
      OR (SELECT note FROM public.competition_waitlist WHERE id=wait_id)<>'重新加入' THEN
     RAISE EXCEPTION 'cancelled waitlist entry did not reactivate';
   END IF;
+  -- Simulate a legacy waitlist row with missing snapshot fields.
+  UPDATE public.competition_waitlist
+     SET nickname=NULL, member_no=NULL, email=NULL
+   WHERE id=wait_id;
+
   UPDATE public.competition_registrations SET status='cancelled'
   WHERE competition_id='10000000-0000-4000-8000-000000000003'
     AND user_id='00000000-0000-4000-8000-000000000001';
@@ -252,6 +257,14 @@ BEGIN
       WHERE competition_id='10000000-0000-4000-8000-000000000003'
         AND user_id='00000000-0000-4000-8000-000000000002')<>'approved' THEN
     RAISE EXCEPTION 'promoted registration was not approved';
+  END IF;
+  IF (SELECT nickname FROM public.competition_registrations
+      WHERE competition_id='10000000-0000-4000-8000-000000000003'
+        AND user_id='00000000-0000-4000-8000-000000000002')<>'會員二'
+     OR (SELECT member_no FROM public.competition_registrations
+      WHERE competition_id='10000000-0000-4000-8000-000000000003'
+        AND user_id='00000000-0000-4000-8000-000000000002')<>2 THEN
+    RAISE EXCEPTION 'promotion did not fall back to current profile fields';
   END IF;
 END
 $waitlist_flow$;
