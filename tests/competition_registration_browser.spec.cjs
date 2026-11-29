@@ -128,7 +128,6 @@ async function installSupabaseMock(page) {
     assert.deepEqual(registration.custom_fields, { 'Discord ID': 'preview-discord' });
 
     await registrationBox.locator('[data-reg-edit]').click();
-    await registrationBox.getByText('💾 儲存修改').click();
     await registrationBox.locator('[data-reg-note]').fill('修改既有報名資料');
     await registrationBox.getByText('💾 儲存修改').click();
     await memberPage.getByText('報名資料已更新。').waitFor();
