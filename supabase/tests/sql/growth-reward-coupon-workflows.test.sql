@@ -4,6 +4,7 @@
 -- connection to the hosted Supabase project is made by this test.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS dblink;
 CREATE SCHEMA auth;
 
 DO $roles$
@@ -342,4 +343,167 @@ BEGIN
 END
 $final$;
 
-SELECT 'PASS: coupon redemption/use regression scenarios' AS result;
+
+-- True multi-session concurrency checks (disposable CI database only).
+-- dblink opens independent PostgreSQL sessions so FOR UPDATE contention is real.
+INSERT INTO auth.users(id) VALUES
+ ('00000000-0000-4000-8000-000000000006'),
+ ('00000000-0000-4000-8000-000000000007');
+INSERT INTO public.visitor_accounts(id)
+SELECT id FROM auth.users
+WHERE id IN (
+ '00000000-0000-4000-8000-000000000006',
+ '00000000-0000-4000-8000-000000000007'
+);
+INSERT INTO public.profiles(id,growth_points,growth_level) VALUES
+ ('00000000-0000-4000-8000-000000000006',100,'active'),
+ ('00000000-0000-4000-8000-000000000007',100,'active');
+
+CREATE OR REPLACE FUNCTION public.test_redeem_result(p_reward_id uuid)
+RETURNS jsonb LANGUAGE plpgsql
+AS $test$
+BEGIN
+  RETURN public.redeem_growth_reward(p_reward_id);
+EXCEPTION WHEN OTHERS THEN
+  RETURN jsonb_build_object('success',false,'error',SQLERRM);
+END;
+$test$;
+
+CREATE OR REPLACE FUNCTION public.test_pause_coupon_write()
+RETURNS trigger LANGUAGE plpgsql
+AS $test$
+BEGIN
+  PERFORM pg_sleep(1);
+  RETURN NEW;
+END;
+$test$;
+
+-- Hold the first redemption inside its transaction after it has locked the reward.
+INSERT INTO public.growth_rewards(
+  id,code,title,point_cost,min_level,total_limit,coupon_title,coupon_expires_days
+) VALUES (
+ '10000000-0000-4000-8000-000000000006',
+ 'RACE-REDEEM','並發兌換測試',10,'newbie',1,'並發測試券',30
+);
+CREATE TRIGGER test_pause_race_redemption
+BEFORE INSERT ON public.coupons
+FOR EACH ROW
+WHEN (NEW.code LIKE 'RACE-REDEEM-%')
+EXECUTE FUNCTION public.test_pause_coupon_write();
+
+DO $concurrent_redeem$
+DECLARE
+  result_a jsonb;
+  result_b jsonb;
+  success_count integer;
+BEGIN
+  PERFORM dblink_connect('redeem_a','dbname='||current_database());
+  PERFORM dblink_connect('redeem_b','dbname='||current_database());
+  PERFORM dblink_exec('redeem_a',
+    'SET request.jwt.claim.sub = ''00000000-0000-4000-8000-000000000006''');
+  PERFORM dblink_exec('redeem_b',
+    'SET request.jwt.claim.sub = ''00000000-0000-4000-8000-000000000007''');
+
+  IF dblink_send_query('redeem_a',
+    $SELECT public.test_redeem_result('10000000-0000-4000-8000-000000000006')$) <> 1
+     OR dblink_send_query('redeem_b',
+    $SELECT public.test_redeem_result('10000000-0000-4000-8000-000000000006')$) <> 1 THEN
+    RAISE EXCEPTION 'FAIL: could not start concurrent redemption sessions';
+  END IF;
+
+  SELECT result INTO result_a
+  FROM dblink_get_result('redeem_a') AS t(result jsonb);
+  SELECT result INTO result_b
+  FROM dblink_get_result('redeem_b') AS t(result jsonb);
+
+  success_count :=
+    (CASE WHEN result_a->>'success'='true' THEN 1 ELSE 0 END) +
+    (CASE WHEN result_b->>'success'='true' THEN 1 ELSE 0 END);
+
+  IF success_count <> 1
+     OR (SELECT redeemed_count FROM public.growth_rewards
+         WHERE id='10000000-0000-4000-8000-000000000006') <> 1
+     OR (SELECT count(*) FROM public.growth_reward_redemptions
+         WHERE reward_id='10000000-0000-4000-8000-000000000006'
+           AND status='redeemed') <> 1
+     OR (SELECT count(*) FROM public.coupons
+         WHERE title='並發測試券') <> 1
+     OR (SELECT sum(growth_points) FROM public.profiles
+         WHERE id IN (
+           '00000000-0000-4000-8000-000000000006',
+           '00000000-0000-4000-8000-000000000007'
+         )) <> 190 THEN
+    RAISE EXCEPTION 'FAIL: concurrent redemptions exceeded total_limit or left inconsistent data; results %, %',
+      result_a,result_b;
+  END IF;
+
+  PERFORM dblink_disconnect('redeem_a');
+  PERFORM dblink_disconnect('redeem_b');
+END;
+$concurrent_redeem$;
+
+DROP TRIGGER test_pause_race_redemption ON public.coupons;
+
+-- The same coupon must be consumable by only one of two simultaneous sessions.
+INSERT INTO public.coupons(user_id,title,code,discount)
+VALUES (
+ '00000000-0000-4000-8000-000000000001',
+ '並發使用測試券','RACE-USE','測試'
+);
+CREATE TRIGGER test_pause_race_coupon_use
+BEFORE UPDATE ON public.coupons
+FOR EACH ROW
+WHEN (OLD.code='RACE-USE' AND OLD.used=false AND NEW.used=true)
+EXECUTE FUNCTION public.test_pause_coupon_write();
+
+DO $concurrent_use$
+DECLARE
+  coupon_id uuid;
+  result_a jsonb;
+  result_b jsonb;
+  success_count integer;
+BEGIN
+  SELECT id INTO coupon_id FROM public.coupons WHERE code='RACE-USE';
+  PERFORM dblink_connect('use_a','dbname='||current_database());
+  PERFORM dblink_connect('use_b','dbname='||current_database());
+  PERFORM dblink_exec('use_a',
+    'SET request.jwt.claim.sub = ''00000000-0000-4000-8000-000000000001''');
+  PERFORM dblink_exec('use_b',
+    'SET request.jwt.claim.sub = ''00000000-0000-4000-8000-000000000001''');
+
+  IF dblink_send_query('use_a',
+    format('SELECT public.use_growth_coupon(%L::uuid)',coupon_id)) <> 1
+     OR dblink_send_query('use_b',
+    format('SELECT public.use_growth_coupon(%L::uuid)',coupon_id)) <> 1 THEN
+    RAISE EXCEPTION 'FAIL: could not start concurrent coupon-use sessions';
+  END IF;
+
+  SELECT result INTO result_a
+  FROM dblink_get_result('use_a') AS t(result jsonb);
+  SELECT result INTO result_b
+  FROM dblink_get_result('use_b') AS t(result jsonb);
+
+  success_count :=
+    (CASE WHEN result_a->>'success'='true' THEN 1 ELSE 0 END) +
+    (CASE WHEN result_b->>'success'='true' THEN 1 ELSE 0 END);
+
+  IF success_count <> 1
+     OR (SELECT used FROM public.coupons WHERE id=coupon_id) IS DISTINCT FROM true
+     OR (SELECT count(*) FROM public.notifications
+         WHERE user_id='00000000-0000-4000-8000-000000000001'
+           AND title='🎟️ 優惠券已使用'
+           AND content LIKE '%並發使用測試券%') <> 1 THEN
+    RAISE EXCEPTION 'FAIL: concurrent coupon use was not exactly-once; results %, %',
+      result_a,result_b;
+  END IF;
+
+  PERFORM dblink_disconnect('use_a');
+  PERFORM dblink_disconnect('use_b');
+END;
+$concurrent_use$;
+
+DROP TRIGGER test_pause_race_coupon_use ON public.coupons;
+DROP FUNCTION public.test_pause_coupon_write();
+DROP FUNCTION public.test_redeem_result();
+
+SELECT 'PASS: coupon redemption/use and multi-session concurrency regression scenarios' AS result;
