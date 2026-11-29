@@ -386,18 +386,44 @@ BEGIN
     RAISE EXCEPTION '候補會員尚未設定暱稱，請先更新會員資料再遞補';
   END IF;
 
-  INSERT INTO public.competition_registrations(
-    competition_id, user_id, member_no, nickname, email, note, status,
-    custom_fields
-  )
-  VALUES (
-    v_comp.id, v_wait.user_id, coalesce(v_wait.member_no, v_profile.member_no), v_nickname,
-    coalesce(v_wait.email, (SELECT email FROM auth.users WHERE id=v_wait.user_id)), v_wait.note,
-    CASE WHEN coalesce(v_comp.registration_approval, false)
-         THEN 'pending' ELSE 'active' END,
-    '{}'::jsonb
-  )
-  RETURNING * INTO v_reg;
+  -- Reuse a cancelled/rejected registration row when this member previously
+  -- registered. The production table has UNIQUE (competition_id, user_id),
+  -- so inserting a second row would fail even though the old row is inactive.
+  SELECT *
+    INTO v_reg
+    FROM public.competition_registrations
+   WHERE competition_id = v_comp.id
+     AND user_id = v_wait.user_id;
+
+  IF FOUND THEN
+    IF v_reg.status NOT IN ('cancelled', 'rejected') THEN
+      RAISE EXCEPTION '此會員已有有效報名紀錄';
+    END IF;
+
+    UPDATE public.competition_registrations
+       SET member_no = coalesce(v_wait.member_no, v_profile.member_no),
+           nickname = v_nickname,
+           email = coalesce(v_wait.email, (SELECT email FROM auth.users WHERE id=v_wait.user_id)),
+           note = v_wait.note,
+           custom_fields = '{}'::jsonb,
+           status = 'active',
+           cancelled_at = NULL
+     WHERE id = v_reg.id
+     RETURNING * INTO v_reg;
+  ELSE
+    INSERT INTO public.competition_registrations(
+      competition_id, user_id, member_no, nickname, email, note, status,
+      custom_fields
+    )
+    VALUES (
+      v_comp.id, v_wait.user_id, coalesce(v_wait.member_no, v_profile.member_no), v_nickname,
+      coalesce(v_wait.email, (SELECT email FROM auth.users WHERE id=v_wait.user_id)), v_wait.note,
+      CASE WHEN coalesce(v_comp.registration_approval, false)
+           THEN 'pending' ELSE 'active' END,
+      '{}'::jsonb
+    )
+    RETURNING * INTO v_reg;
+  END IF;
 
   UPDATE public.competition_waitlist
      SET status = 'promoted',
