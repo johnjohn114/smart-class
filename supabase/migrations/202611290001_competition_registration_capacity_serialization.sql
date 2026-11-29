@@ -226,6 +226,53 @@ BEGIN
 END;
 $function$;
 
+-- Allow a member to leave their own waiting list without admin access.
+-- Use the same competition mutex as joins and promotions.
+CREATE OR REPLACE FUNCTION public.leave_competition_waitlist(
+  p_competition_id uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_user uuid := auth.uid();
+  v_wait public.competition_waitlist%rowtype;
+BEGIN
+  IF v_user IS NULL THEN
+    RAISE EXCEPTION '請先登入會員帳號';
+  END IF;
+
+  PERFORM 1
+    FROM public.competitions
+   WHERE id = p_competition_id
+   FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '找不到活動';
+  END IF;
+
+  UPDATE public.competition_waitlist
+     SET status = 'cancelled'
+   WHERE competition_id = p_competition_id
+     AND user_id = v_user
+     AND status = 'waiting'
+   RETURNING * INTO v_wait;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('success', true, 'already', true);
+  END IF;
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'already', false,
+    'waitlist_id', v_wait.id,
+    'status', v_wait.status
+  );
+END;
+$function$;
+
 -- Always acquire locks in the same order: competition, then waitlist row.
 -- This avoids the old waitlist->competition order and serializes promotions
 -- against direct registrations, waitlist joins, and cancellations.
