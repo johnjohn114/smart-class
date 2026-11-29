@@ -155,7 +155,7 @@ async function installSupabaseMock(page) {
 
     adminPage.once('dialog', dialog => dialog.accept());
     await adminPage.locator('#competitionRegistrations [data-reg-approve]').click();
-    await adminPage.getByText(/已通過/).waitFor();
+    await adminPage.locator('#competitionRegistrations div.date').filter({ hasText: '已通過' }).first().waitFor();
     assert.equal(registration.status, 'approved', 'admin approval should update the mocked registration');
     assert.equal(await adminPage.locator('#competitionRegistrations [data-reg-approve]').count(), 0);
 
