@@ -475,7 +475,7 @@ async function refreshRegistrationCapacity(c,box){
     const b=wait.querySelector('[data-join-waitlist]');b.disabled=true;b.textContent='加入中…';
     const rr=await fetch(SUPABASE_URL+'/rest/v1/rpc/join_competition_waitlist',{method:'POST',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify({p_competition_id:c.id,p_note:null})});
     const d=await rr.json().catch(()=>({}));
-    if(!rr.ok){const detail=d.message||d.hint||'';box.querySelector('[data-reg-msg]').textContent=detail.includes('目前仍有空缺名額')?'ℹ️ 目前尚有空缺名額，請直接報名；額滿時再加入候補。':'❌ '+(detail||'目前無法加入候補');b.disabled=false;b.textContent='🕐 加入候補（系統會先確認名額）';return}
+    if(!rr.ok){const detail=d.message||d.hint||'';box.querySelector('[data-reg-msg]').textContent=detail.includes('目前仍有名額，可以直接報名')?'ℹ️ 目前尚有空缺名額，請直接報名；額滿時再加入候補。':'❌ '+(detail||'目前無法加入候補');b.disabled=false;b.textContent='🕐 加入候補（系統會先確認名額）';return}
     box.querySelector('[data-reg-msg]').textContent=d.already?'ℹ️ 你已在候補名單中。':'✅ 已加入候補，第 '+d.position+' 位。';
     await refreshRegistrationCapacity(c,box);
   });
