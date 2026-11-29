@@ -6,6 +6,7 @@ on:
       - "app.js"
       - "supabase/migrations/202611290001_competition_registration_capacity_serialization.sql"
       - "supabase/tests/sql/competition-registration-serialization.test.sql"
+      - "supabase/tests/js/competition-registration-contract.test.mjs"
       - ".github/workflows/competition-registration-checks.yml"
   workflow_dispatch:
 
@@ -35,6 +36,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Check browser JavaScript syntax
         run: node --check app.js
+      - name: Run frontend registration contract tests
+        run: node --test supabase/tests/js/competition-registration-contract.test.mjs
       - name: Run isolated registration, capacity, waitlist and promotion tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/competition_registration_test
