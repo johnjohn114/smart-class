@@ -359,7 +359,7 @@ RESET ROLE;
 DO $checkin_reward$
 BEGIN
   IF (SELECT growth_points FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000070')<>8 THEN
-    RAISE EXCEPTION 'check-in retry awarded points more than once or failed';
+    RAISE EXCEPTION 'check-in points mismatch: actual %, expected 8; ledger rows %, ledger amount %', (SELECT growth_points FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000070'), (SELECT count(*) FROM public.growth_point_transactions WHERE source_key='checkin:00000000-0000-4000-8000-000000000061:00000000-0000-4000-8000-000000000070'), (SELECT coalesce(sum(amount),0) FROM public.growth_point_transactions WHERE source_key='checkin:00000000-0000-4000-8000-000000000061:00000000-0000-4000-8000-000000000070');
   END IF;
   IF (SELECT count(*) FROM public.growth_point_transactions WHERE source_key='checkin:00000000-0000-4000-8000-000000000061:00000000-0000-4000-8000-000000000070')<>1 THEN
     RAISE EXCEPTION 'check-in idempotency ledger missing or duplicated';
