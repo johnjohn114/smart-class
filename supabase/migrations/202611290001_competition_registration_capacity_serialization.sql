@@ -277,6 +277,11 @@ BEGIN
 END;
 $function$;
 
+-- This is a new SECURITY DEFINER RPC; expose it only to signed-in members.
+REVOKE ALL ON FUNCTION public.leave_competition_waitlist(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.leave_competition_waitlist(uuid) FROM anon;
+GRANT EXECUTE ON FUNCTION public.leave_competition_waitlist(uuid) TO authenticated;
+
 -- Always acquire locks in the same order: competition, then waitlist row.
 -- This avoids the old waitlist->competition order and serializes promotions
 -- against direct registrations, waitlist joins, and cancellations.
