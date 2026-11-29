@@ -157,6 +157,7 @@ LEFT JOIN public.profiles p ON p.id=a.user_id
 GROUP BY a.user_id,p.nickname;
 
 -- Apply the complete remaining candidate release chain in one database, in order.
+-- Keep the deduplicated PR #45 chain: migration 250002 is intentionally superseded/omitted.
 \ir ../../migrations/202611250001_protect_profile_fields_growth_system_updates.sql
 \ir ../../migrations/202611250003_growth_achievement_user_scope_guard.sql
 
