@@ -152,6 +152,68 @@ GROUP BY a.user_id,p.nickname;
 \ir ../../migrations/202611250001_protect_profile_fields_growth_system_updates.sql
 \ir ../../migrations/202611250002_admin_growth_reward_null_auth_guard.sql
 \ir ../../migrations/202611250003_growth_achievement_user_scope_guard.sql
+
+-- Recreate the production daily-activity uniqueness invariant from the
+-- 2026-11-08 schema snapshot. The base authorization fixture intentionally
+-- keeps this table minimal, so the full release-chain fixture completes it.
+ALTER TABLE public.growth_activity_days
+  ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'visit';
+ALTER TABLE public.growth_activity_days
+  ADD CONSTRAINT ci_growth_activity_days_user_date_pk
+  PRIMARY KEY (user_id, activity_date);
+
+-- The authorization fixture creates a void-returning catalog placeholder;
+-- remove that test-only signature before recreating the production jsonb RPC.
+DROP FUNCTION public.record_growth_activity();
+
+-- Production baseline RPC, behavior cross-checked against the live Supabase
+-- definition during a read-only review on 2026-11-29. It is created after
+-- the user-scope migration so its dependency is the hardened achievement RPC,
+-- and before migration 004 so the intended authenticated EXECUTE grant is
+-- included in the SECURITY DEFINER allowlist.
+CREATE OR REPLACE FUNCTION public.record_growth_activity()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  uid uuid := auth.uid();
+  d date := current_date;
+  streak integer := 0;
+  days integer := 0;
+  cur date;
+  new_achievements integer := 0;
+BEGIN
+  IF uid IS NULL THEN RAISE EXCEPTION '請先登入'; END IF;
+
+  INSERT INTO public.growth_activity_days(user_id, activity_date, source)
+  VALUES(uid, d, 'visit')
+  ON CONFLICT DO NOTHING;
+
+  SELECT count(*) INTO days
+  FROM public.growth_activity_days
+  WHERE user_id=uid
+    AND activity_date >= date_trunc('month', current_date)::date;
+
+  cur := d;
+  WHILE EXISTS (
+    SELECT 1 FROM public.growth_activity_days
+    WHERE user_id=uid AND activity_date=cur
+  ) LOOP
+    streak := streak + 1;
+    cur := cur - 1;
+  END LOOP;
+
+  new_achievements := public.check_growth_achievements(uid);
+  RETURN jsonb_build_object(
+    'active_days', days,
+    'login_streak', streak,
+    'new_achievements', new_achievements
+  );
+END;
+$function$;
+
 \ir ../../migrations/202611250004_security_definer_execution_scope_guard.sql
 \ir ../../migrations/202611250005_activity_member_stats_and_public_leaderboard.sql
 
@@ -230,6 +292,63 @@ BEGIN
 END
 $visitor_trigger$;
 
+-- With the visitor profile now present, repeated same-day activity recording
+-- is idempotent and returns stable active-day and login-streak counts.
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000070',false);
+SET ROLE authenticated;
+
+DO $daily_activity_rpc_results$
+DECLARE
+  first_result jsonb;
+  second_result jsonb;
+BEGIN
+  first_result := public.record_growth_activity();
+  second_result := public.record_growth_activity();
+
+  IF first_result->>'active_days' <> '1'
+     OR second_result->>'active_days' <> '1' THEN
+    RAISE EXCEPTION 'same-day activity retry returned active_days %, then %; expected 1 both times',
+      first_result->>'active_days', second_result->>'active_days';
+  END IF;
+  IF first_result->>'login_streak' <> '1'
+     OR second_result->>'login_streak' <> '1' THEN
+    RAISE EXCEPTION 'same-day activity retry returned login_streak %, then %; expected 1 both times',
+      first_result->>'login_streak', second_result->>'login_streak';
+  END IF;
+END
+$daily_activity_rpc_results$;
+
+RESET ROLE;
+
+-- Inspect persisted rows as the database owner; the API role intentionally
+-- has no direct table privileges because the SECURITY DEFINER RPC owns writes.
+DO $daily_activity_storage$
+DECLARE
+  first_row_count integer;
+  current_month_days integer;
+BEGIN
+  SELECT count(*) INTO first_row_count
+  FROM public.growth_activity_days
+  WHERE user_id='00000000-0000-4000-8000-000000000070'
+    AND activity_date=current_date;
+  SELECT count(*) INTO current_month_days
+  FROM public.growth_activity_days
+  WHERE user_id='00000000-0000-4000-8000-000000000070'
+    AND activity_date >= date_trunc('month',current_date)::date;
+
+  IF first_row_count <> 1 THEN
+    RAISE EXCEPTION 'same-day activity retry created % rows; expected exactly one', first_row_count;
+  END IF;
+  IF current_month_days <> 1 THEN
+    RAISE EXCEPTION 'same-day activity retry counted % active days; expected exactly one', current_month_days;
+  END IF;
+END
+$daily_activity_storage$;
+
+RESET ROLE;
+
+
+
 -- Registration reward, member check-in, and settlement must all route through
 -- the dedicated growth executor without duplicate point awards.
 INSERT INTO public.competitions(
@@ -266,8 +385,10 @@ SELECT public.checkin_competition('00000000-0000-4000-8000-000000000061','FULL-C
 RESET ROLE;
 DO $checkin_reward$
 BEGIN
-  IF (SELECT growth_points FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000070')<>8 THEN
-    RAISE EXCEPTION 'check-in retry awarded points more than once or failed';
+  -- Check-in adds 3 points; its daily-activity call also unlocks the seeded
+  -- points achievement once (+5), so the correct total is 13.
+  IF (SELECT growth_points FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000070')<>13 THEN
+    RAISE EXCEPTION 'check-in points mismatch: actual %, expected 13; ledger rows %, ledger amount %', (SELECT growth_points FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000070'), (SELECT count(*) FROM public.growth_point_transactions WHERE source_key='checkin:00000000-0000-4000-8000-000000000061:00000000-0000-4000-8000-000000000070'), (SELECT coalesce(sum(amount),0) FROM public.growth_point_transactions WHERE source_key='checkin:00000000-0000-4000-8000-000000000061:00000000-0000-4000-8000-000000000070');
   END IF;
   IF (SELECT count(*) FROM public.growth_point_transactions WHERE source_key='checkin:00000000-0000-4000-8000-000000000061:00000000-0000-4000-8000-000000000070')<>1 THEN
     RAISE EXCEPTION 'check-in idempotency ledger missing or duplicated';
@@ -308,8 +429,9 @@ SELECT public.admin_settle_competition('00000000-0000-4000-8000-000000000061');
 RESET ROLE;
 DO $settlement$
 BEGIN
-  IF (SELECT growth_points FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000070')<>10 THEN
-    RAISE EXCEPTION 'settlement completion reward missing or duplicated';
+  -- Registration (5), check-in (3), achievement (5), and settlement (2).
+  IF (SELECT growth_points FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000070')<>15 THEN
+    RAISE EXCEPTION 'settlement completion reward missing or duplicated: expected 15, got %', (SELECT growth_points FROM public.profiles WHERE id='00000000-0000-4000-8000-000000000070');
   END IF;
   IF (SELECT count(*) FROM public.growth_point_transactions WHERE source_key='completion:00000000-0000-4000-8000-000000000061:00000000-0000-4000-8000-000000000070')<>1 THEN
     RAISE EXCEPTION 'completion reward ledger missing or duplicated';
