@@ -148,6 +148,7 @@ async function installSupabaseMock(page) {
     await adminPage.locator('#password').fill('not-a-real-password');
     await adminPage.locator('#loginButton').click();
     await adminPage.locator('#dashboard').waitFor({ state: 'visible' });
+    await adminPage.locator('[data-tab="competitionTab"]').click();
     await adminPage.locator('#adminCompetitions [data-cedit]').waitFor();
     await adminPage.locator('#adminCompetitions [data-cedit]').click();
     await adminPage.locator('#competitionRegistrations [data-reg-approve]').waitFor();
