@@ -166,7 +166,8 @@ ALTER TABLE public.growth_activity_days
 -- remove that test-only signature before recreating the production jsonb RPC.
 DROP FUNCTION public.record_growth_activity();
 
--- Production baseline RPC (2026-11-08 schema snapshot). It is created after
+-- Production baseline RPC, behavior cross-checked against the live Supabase
+-- definition during a read-only review on 2026-11-29. It is created after
 -- the user-scope migration so its dependency is the hardened achievement RPC,
 -- and before migration 004 so the intended authenticated EXECUTE grant is
 -- included in the SECURITY DEFINER allowlist.
@@ -215,61 +216,6 @@ $function$;
 
 \ir ../../migrations/202611250004_security_definer_execution_scope_guard.sql
 \ir ../../migrations/202611250005_activity_member_stats_and_public_leaderboard.sql
-
--- Repeated same-day activity recording is idempotent and returns stable
--- active-day and login-streak counts.
-SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000070',false);
-SET ROLE authenticated;
-
-DO $daily_activity_rpc_results$
-DECLARE
-  first_result jsonb;
-  second_result jsonb;
-BEGIN
-  first_result := public.record_growth_activity();
-  second_result := public.record_growth_activity();
-
-  IF first_result->>'active_days' <> '1'
-     OR second_result->>'active_days' <> '1' THEN
-    RAISE EXCEPTION 'same-day activity retry returned active_days %, then %; expected 1 both times',
-      first_result->>'active_days', second_result->>'active_days';
-  END IF;
-  IF first_result->>'login_streak' <> '1'
-     OR second_result->>'login_streak' <> '1' THEN
-    RAISE EXCEPTION 'same-day activity retry returned login_streak %, then %; expected 1 both times',
-      first_result->>'login_streak', second_result->>'login_streak';
-  END IF;
-END
-$daily_activity_rpc_results$;
-
-RESET ROLE;
-
--- Inspect persisted rows as the database owner; the API role intentionally
--- has no direct table privileges because the SECURITY DEFINER RPC owns writes.
-DO $daily_activity_storage$
-DECLARE
-  first_row_count integer;
-  current_month_days integer;
-BEGIN
-  SELECT count(*) INTO first_row_count
-  FROM public.growth_activity_days
-  WHERE user_id='00000000-0000-4000-8000-000000000070'
-    AND activity_date=current_date;
-  SELECT count(*) INTO current_month_days
-  FROM public.growth_activity_days
-  WHERE user_id='00000000-0000-4000-8000-000000000070'
-    AND activity_date >= date_trunc('month',current_date)::date;
-
-  IF first_row_count <> 1 THEN
-    RAISE EXCEPTION 'same-day activity retry created % rows; expected exactly one', first_row_count;
-  END IF;
-  IF current_month_days <> 1 THEN
-    RAISE EXCEPTION 'same-day activity retry counted % active days; expected exactly one', current_month_days;
-  END IF;
-END
-$daily_activity_storage$;
-
-RESET ROLE;
 
 -- Final ownership and ACL assertions.
 DO $final_acl$
@@ -345,6 +291,63 @@ BEGIN
   END IF;
 END
 $visitor_trigger$;
+
+-- With the visitor profile now present, repeated same-day activity recording
+-- is idempotent and returns stable active-day and login-streak counts.
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000070',false);
+SET ROLE authenticated;
+
+DO $daily_activity_rpc_results$
+DECLARE
+  first_result jsonb;
+  second_result jsonb;
+BEGIN
+  first_result := public.record_growth_activity();
+  second_result := public.record_growth_activity();
+
+  IF first_result->>'active_days' <> '1'
+     OR second_result->>'active_days' <> '1' THEN
+    RAISE EXCEPTION 'same-day activity retry returned active_days %, then %; expected 1 both times',
+      first_result->>'active_days', second_result->>'active_days';
+  END IF;
+  IF first_result->>'login_streak' <> '1'
+     OR second_result->>'login_streak' <> '1' THEN
+    RAISE EXCEPTION 'same-day activity retry returned login_streak %, then %; expected 1 both times',
+      first_result->>'login_streak', second_result->>'login_streak';
+  END IF;
+END
+$daily_activity_rpc_results$;
+
+RESET ROLE;
+
+-- Inspect persisted rows as the database owner; the API role intentionally
+-- has no direct table privileges because the SECURITY DEFINER RPC owns writes.
+DO $daily_activity_storage$
+DECLARE
+  first_row_count integer;
+  current_month_days integer;
+BEGIN
+  SELECT count(*) INTO first_row_count
+  FROM public.growth_activity_days
+  WHERE user_id='00000000-0000-4000-8000-000000000070'
+    AND activity_date=current_date;
+  SELECT count(*) INTO current_month_days
+  FROM public.growth_activity_days
+  WHERE user_id='00000000-0000-4000-8000-000000000070'
+    AND activity_date >= date_trunc('month',current_date)::date;
+
+  IF first_row_count <> 1 THEN
+    RAISE EXCEPTION 'same-day activity retry created % rows; expected exactly one', first_row_count;
+  END IF;
+  IF current_month_days <> 1 THEN
+    RAISE EXCEPTION 'same-day activity retry counted % active days; expected exactly one', current_month_days;
+  END IF;
+END
+$daily_activity_storage$;
+
+RESET ROLE;
+
+
 
 -- Registration reward, member check-in, and settlement must all route through
 -- the dedicated growth executor without duplicate point awards.
