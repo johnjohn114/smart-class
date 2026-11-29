@@ -2,6 +2,16 @@
 -- Run as postgres in a fresh PostgreSQL 17 database from the repository root.
 -- This file never connects to hosted Supabase.
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN
+    CREATE ROLE anon NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN
+    CREATE ROLE authenticated NOLOGIN;
+  END IF;
+END
+$roles$;
 CREATE SCHEMA auth;
 CREATE TABLE auth.users(id uuid PRIMARY KEY,email text);
 CREATE OR REPLACE FUNCTION auth.uid()
