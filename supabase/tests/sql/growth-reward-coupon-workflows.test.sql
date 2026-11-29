@@ -388,7 +388,7 @@ INSERT INTO public.growth_rewards(
 CREATE TRIGGER test_pause_race_redemption
 BEFORE INSERT ON public.coupons
 FOR EACH ROW
-WHEN (NEW.code LIKE 'RACE-REDEEM-%')
+WHEN (NEW.code LIKE 'RACEREDEEM-%')
 EXECUTE FUNCTION public.test_pause_coupon_write();
 
 DO $concurrent_redeem$
