@@ -14,12 +14,15 @@ BEGIN
 END
 $roles$;
 
+CREATE TABLE auth.users (id uuid PRIMARY KEY);
+CREATE TABLE public.visitor_accounts (id uuid PRIMARY KEY REFERENCES auth.users(id));
+
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE
 AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 
 CREATE TABLE public.profiles (
-  id uuid PRIMARY KEY,
+  id uuid PRIMARY KEY REFERENCES auth.users(id),
   growth_points integer NOT NULL DEFAULT 0,
   growth_level text NOT NULL DEFAULT 'newbie'
 );
@@ -72,7 +75,7 @@ CREATE TABLE public.growth_rewards (
 );
 CREATE TABLE public.coupons (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid NOT NULL,
+  user_id uuid NOT NULL REFERENCES public.visitor_accounts(id),
   title text NOT NULL,
   description text,
   code text NOT NULL,
@@ -85,7 +88,7 @@ CREATE TABLE public.coupons (
 CREATE TABLE public.growth_reward_redemptions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   reward_id uuid NOT NULL REFERENCES public.growth_rewards(id),
-  user_id uuid NOT NULL,
+  user_id uuid NOT NULL REFERENCES auth.users(id),
   point_cost integer NOT NULL CHECK(point_cost>0),
   status text NOT NULL DEFAULT 'redeemed' CHECK(status IN ('redeemed','cancelled')),
   coupon_id uuid REFERENCES public.coupons(id) ON DELETE SET NULL,
@@ -201,6 +204,13 @@ end;
 $function$;
 
 INSERT INTO public.growth_levels(code,min_points) VALUES('newbie',0),('active',10);
+INSERT INTO auth.users(id) VALUES
+ ('00000000-0000-4000-8000-000000000001'),
+ ('00000000-0000-4000-8000-000000000002'),
+ ('00000000-0000-4000-8000-000000000003'),
+ ('00000000-0000-4000-8000-000000000004'),
+ ('00000000-0000-4000-8000-000000000005');
+INSERT INTO public.visitor_accounts(id) SELECT id FROM auth.users;
 INSERT INTO public.profiles(id,growth_points,growth_level) VALUES
  ('00000000-0000-4000-8000-000000000001',100,'active'),
  ('00000000-0000-4000-8000-000000000002',5,'newbie'),
