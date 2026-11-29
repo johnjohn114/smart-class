@@ -17,6 +17,16 @@ DECLARE
   active_count integer;
   next_status text;
 BEGIN
+  -- A cancellation/rejection only releases capacity. Do not lock the
+  -- competition row after PostgreSQL has already locked the registration row:
+  -- a concurrent new INSERT could otherwise hold the competition lock while
+  -- waiting on this row's unique key, creating a lock-order cycle. A concurrent
+  -- registration may conservatively see the old active row until this commits,
+  -- which can reject a seat temporarily but cannot overbook it.
+  IF NEW.status IN ('cancelled', 'rejected') THEN
+    RETURN NEW;
+  END IF;
+
   SELECT *
     INTO c
     FROM public.competitions
@@ -25,10 +35,6 @@ BEGIN
 
   IF NOT FOUND THEN
     RAISE EXCEPTION '找不到活動／比賽';
-  END IF;
-
-  IF NEW.status IN ('cancelled', 'rejected') THEN
-    RETURN NEW;
   END IF;
 
   IF c.registration_deadline IS NOT NULL
@@ -257,6 +263,18 @@ BEGIN
 
   IF v_comp.registration_capacity IS NULL THEN
     RAISE EXCEPTION '此活動沒有設定名額上限';
+  END IF;
+
+  -- A member can register directly after joining the waitlist if a seat opens.
+  -- Never create a second registration when an old waitlist entry is promoted.
+  IF EXISTS (
+    SELECT 1
+      FROM public.competition_registrations
+     WHERE competition_id = v_comp.id
+       AND user_id = v_wait.user_id
+       AND status IN ('active', 'approved', 'pending')
+  ) THEN
+    RAISE EXCEPTION '此會員已有有效報名紀錄';
   END IF;
 
   SELECT count(*)::integer
