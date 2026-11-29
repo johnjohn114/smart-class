@@ -199,8 +199,11 @@ BEGIN
     RAISE EXCEPTION 'waitlist join is not idempotent or position is incorrect';
   END IF;
   wait_id:=(first_join->>'waitlist_id')::uuid;
-  UPDATE public.competition_waitlist SET status='cancelled'
-  WHERE id=wait_id;
+  second_join:=public.leave_competition_waitlist('10000000-0000-4000-8000-000000000003');
+  IF coalesce((second_join->>'success')::boolean,false) IS NOT TRUE
+     OR (SELECT status FROM public.competition_waitlist WHERE id=wait_id)<>'cancelled' THEN
+    RAISE EXCEPTION 'member waitlist cancellation failed';
+  END IF;
   second_join:=public.join_competition_waitlist('10000000-0000-4000-8000-000000000003','重新加入');
   IF (second_join->>'status')<>'waiting'
      OR (SELECT note FROM public.competition_waitlist WHERE id=wait_id)<>'重新加入' THEN
