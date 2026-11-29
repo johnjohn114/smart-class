@@ -389,3 +389,12 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/full-growth-release-sequential.test.sql
+
+      - name: Run growth reward and coupon redemption/use regression tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/full_growth_release_chain_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE growth_reward_coupon_test"
+          psql postgresql://postgres:postgres@localhost:5432/growth_reward_coupon_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/growth-reward-coupon-workflows.test.sql

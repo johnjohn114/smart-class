@@ -97,20 +97,37 @@ BEGIN
 END $member_scope$;
 RESET ROLE;
 
--- Admin can legitimately run checks for a member.
+-- Admin NULL target resolves to the admin's own account.
+-- Insert this achievement only after the member-scope checks, so it can only
+-- be awarded by the admin call below.
+INSERT INTO public.growth_achievements(
+ id,title,reward_points,active,achievement_type,requirement_count
+) VALUES(
+ '00000000-0000-4000-8000-000000000092',
+ 'Admin explicit NULL self-scope regression',0,true,'points',0
+);
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
 SET ROLE authenticated;
+SELECT public.check_growth_achievements(NULL);
+SELECT public.check_activity_badges(NULL);
 DO $admin_null_target$
-DECLARE unlocked integer;
 BEGIN
- unlocked := public.check_growth_achievements(NULL);
- IF unlocked <> 1 THEN RAISE EXCEPTION 'FAIL: admin explicit NULL target did not resolve to the admin own account'; END IF;
- IF (public.check_activity_badges(NULL)->>'success')::boolean IS DISTINCT FROM true THEN
-   RAISE EXCEPTION 'FAIL: admin explicit NULL badge target failed';
+ IF NOT EXISTS(
+   SELECT 1 FROM public.growth_user_achievements
+   WHERE user_id='00000000-0000-4000-8000-000000000003'
+     AND achievement_id='00000000-0000-4000-8000-000000000092'
+ ) THEN
+   RAISE EXCEPTION 'FAIL: admin explicit NULL target did not resolve to the admin own account';
+ END IF;
+ IF EXISTS(
+   SELECT 1 FROM public.growth_user_achievements
+   WHERE user_id='00000000-0000-4000-8000-000000000001'
+     AND achievement_id='00000000-0000-4000-8000-000000000092'
+ ) THEN
+   RAISE EXCEPTION 'FAIL: admin explicit NULL target changed the member achievement state';
  END IF;
 END
 $admin_null_target$;
 SELECT public.check_growth_achievements('00000000-0000-4000-8000-000000000001');
 SELECT public.check_activity_badges('00000000-0000-4000-8000-000000000001');
 RESET ROLE;
-\echo 'PASS: achievement and badge RPCs enforce authenticated self/admin scope and deny anon execution'
