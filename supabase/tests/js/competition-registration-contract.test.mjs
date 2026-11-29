@@ -7,7 +7,7 @@ const migration = readFileSync(new URL('../../../supabase/migrations/20261129000
 
 test('ordinary registration edits preserve existing status', () => {
   assert.match(app, /const isReactivation=existing&&!\['active','pending','approved'\]\.includes\(existing\.status\)/);
-  assert.ok(app.includes('const registrationPayload={member_no:profile.member_no,nickname,email,note,custom_fields};'));
+  assert.match(app, /const\\s+registrationPayload\\s*=\\s*\\{\\s*member_no\\s*:\\s*profile\\.member_no\\s*,\\s*nickname\\s*,\\s*email\\s*,\\s*note\\s*,\\s*custom_fields\\s*\\}\\s*;/);
   assert.match(app, /if\(isReactivation\)\{registrationPayload\.status='active';registrationPayload\.cancelled_at=null;\}/);
   assert.match(app, /body:JSON\.stringify\(registrationPayload\)/);
 });
