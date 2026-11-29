@@ -186,6 +186,10 @@ BEGIN
     FROM public.profiles
    WHERE id = v_user;
 
+  IF nullif(btrim(v_profile.nickname), '') IS NULL THEN
+    RAISE EXCEPTION '請先設定會員暱稱，再加入候補';
+  END IF;
+
   SELECT email
     INTO v_email
     FROM auth.users
