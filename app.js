@@ -440,27 +440,21 @@ async function getMyWaitlist(competitionId){
   if(!r.ok)return null; const a=await r.json(); return a[0]||null;
 }
 async function refreshRegistrationCapacity(c,box){
-  const info=box.querySelector('[data-capacity-info]'), wait=box.querySelector('[data-waitlist-box]'); if(!info||!wait)return;
-  if(!c.registration_capacity){info.textContent='';wait.innerHTML='';return;}
-  try{
-    const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/get_competition_registration_capacity',{method:'POST',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify({p_competition_id:c.id})});
-    const data=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(data.message||data.hint||'無法確認名額');
-    const capacity=Number(data.capacity), registered=Number(data.registered), remaining=Math.max(capacity-registered,0);
-    info.textContent=remaining>0?'🟢 剩餘名額：'+remaining+' / '+capacity:'🔴 名額已滿：'+capacity+' 人';
-    const own=await getMyRegistration(c.id), wl=await getMyWaitlist(c.id);
-    if(remaining===0 && c.waitlist_enabled!==false && !['active','approved','pending'].includes(own?.status||'')){
-      if(wl?.status==='waiting') wait.innerHTML='<div class="registrationStatus">🕐 你目前在候補第 '+esc(wl.position)+' 位</div>';
-      else if(wl?.status==='promoted') wait.innerHTML='<div class="registrationStatus">🟢 你已由候補遞補，請重新整理查看報名狀態。</div>';
-      else wait.innerHTML='<div class="competitionActions"><button class="btn secondary" type="button" data-join-waitlist>🕐 加入候補名單</button></div>';
-      wait.querySelector('[data-join-waitlist]')?.addEventListener('click',async()=>{
-        const b=wait.querySelector('[data-join-waitlist]');b.disabled=true;b.textContent='加入中…';
-        const rr=await fetch(SUPABASE_URL+'/rest/v1/rpc/join_competition_waitlist',{method:'POST',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify({p_competition_id:c.id,p_note:null})});
-        const d=await rr.json().catch(()=>({}));if(!rr.ok){box.querySelector('[data-reg-msg]').textContent='❌ '+(d.message||d.hint||'加入候補失敗');b.disabled=false;b.textContent='🕐 加入候補名單';return}
-        box.querySelector('[data-reg-msg]').textContent=d.already?'ℹ️ 你已在候補名單中。':'✅ 已加入候補，第 '+d.position+' 位。';await refreshRegistrationCapacity(c,box);
-      });
-    }else wait.innerHTML='';
-  }catch(e){info.textContent='⚠️ 目前無法確認剩餘名額，送出報名時仍會由系統確認。';wait.innerHTML='';console.warn('賽事名額載入失敗：',e);}
+  const info=box.querySelector('[data-capacity-info]'), wait=box.querySelector('[data-waitlist-box]'); if(!info||!wait||!c.registration_capacity)return;
+  const r=await fetch(SUPABASE_URL+'/rest/v1/competition_registrations?select=id&competition_id=eq.'+encodeURIComponent(c.id)+'&status=in.(active,approved,pending)',{headers:auth()});
+  const rows=r.ok?await r.json():[]; const remaining=Math.max(Number(c.registration_capacity)-rows.length,0); const wl=await getMyWaitlist(c.id);
+  info.textContent=remaining>0?'🟢 剩餘名額：'+remaining+' / '+c.registration_capacity:'🔴 名額已滿：'+c.registration_capacity+' 人';
+  if(remaining===0 && c.waitlist_enabled!==false && !['active','approved','pending'].includes((await getMyRegistration(c.id))?.status||'') ){
+    if(wl?.status==='waiting') wait.innerHTML='<div class="registrationStatus">🕐 你目前在候補第 '+esc(wl.position)+' 位</div>';
+    else if(wl?.status==='promoted') wait.innerHTML='<div class="registrationStatus">🟢 你已由候補遞補，請重新整理查看報名狀態。</div>';
+    else wait.innerHTML='<div class="competitionActions"><button class="btn secondary" type="button" data-join-waitlist>🕐 加入候補名單</button></div>';
+    wait.querySelector('[data-join-waitlist]')?.addEventListener('click',async()=>{
+      const b=wait.querySelector('[data-join-waitlist]');b.disabled=true;b.textContent='加入中…';
+      const rr=await fetch(SUPABASE_URL+'/rest/v1/rpc/join_competition_waitlist',{method:'POST',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify({p_competition_id:c.id,p_note:null})});
+      const d=await rr.json().catch(()=>({}));if(!rr.ok){box.querySelector('[data-reg-msg]').textContent='❌ '+(d.message||d.hint||'加入候補失敗');b.disabled=false;b.textContent='🕐 加入候補名單';return}
+      box.querySelector('[data-reg-msg]').textContent=d.already?'ℹ️ 你已在候補名單中。':'✅ 已加入候補，第 '+d.position+' 位。';await refreshRegistrationCapacity(c,box);
+    });
+  } else wait.innerHTML='';
 }
 async function prepareRegistrationBox(c,box){
   if(!box||!visitorToken())return;
@@ -479,11 +473,16 @@ async function submitRegistration(c,box){
   const profile=await loadRegistrationProfile(); if(!profile){box.querySelector('[data-reg-msg]').textContent='請先登入。';return}
   const nickname=box.querySelector('[data-reg-nickname]')?.value.trim()||''; const note=box.querySelector('[data-reg-note]')?.value.trim()||null; if(!nickname){box.querySelector('[data-reg-msg]').textContent='請輸入暱稱。';return}
   const existing=await getMyRegistration(c.id); const custom_fields=collectCustomFields(box);
+  if(!existing && c.registration_capacity){
+    const capR=await fetch(SUPABASE_URL+'/rest/v1/competition_registrations?select=id&competition_id=eq.'+encodeURIComponent(c.id)+'&status=in.(active,approved,pending)',{headers:auth()});
+    const capRows=capR.ok?await capR.json():[];
+    if(capRows.length>=Number(c.registration_capacity)){box.querySelector('[data-reg-msg]').textContent='❌ 名額已滿，請加入候補名單。';await refreshRegistrationCapacity(c,box);return}
+  }
   const url=SUPABASE_URL+'/rest/v1/competition_registrations'+(existing?'?id=eq.'+encodeURIComponent(existing.id):'');
-  const opts=existing?{method:'PATCH',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify({member_no:profile.member_no,nickname,email:profile.email,note,custom_fields,status:'active',cancelled_at:null})}:{method:'POST',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify({competition_id:c.id,user_id:profile.id,member_no:profile.member_no,nickname,email:profile.email,note,custom_fields,status:'active'})};
+  const opts=existing?{method:'PATCH',headers:{...auth(),Prefer:'return=minimal'},body:JSON.stringify({member_no:profile.member_no,nickname,email:profile.email,note,custom_fields,status:'active',cancelled_at:null})}:{method:'POST',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify({competition_id:c.id,user_id:profile.id,member_no:profile.member_no,nickname,email:profile.email,note,custom_fields,status:'active'})};
   const r=await fetch(url,opts); const d=await r.json().catch(()=>({})); const msgEl=box.querySelector('[data-reg-msg]');
   if(!r.ok){msgEl.textContent='❌ '+(d.message||d.hint||'報名失敗，請稍後再試。');return}
-  const resultStatus=(Array.isArray(d)?d[0]?.status:d?.status)||null; msgEl.textContent=resultStatus==='pending'?'✅ 已送出報名，等待管理員審核。':resultStatus==='approved'?'✅ '+(existing?'已重新報名並通過！':'報名成功！'):'✅ '+(existing?'報名資料已重新送出。':'報名已送出。'); await createMemberNotification('📝 '+c.name+' 報名結果',resultStatus==='pending'?'報名已送出，等待管理員審核。':'報名已成功。'); await prepareRegistrationBox(c,box); loadMyCompetitions();
+  const resultStatus=(d?.[0]?.status)||null; msgEl.textContent=resultStatus==='pending'?'✅ 已送出報名，等待管理員審核。':'✅ '+(existing?'已重新報名！':'報名成功！'); await createMemberNotification('📝 '+c.name+' 報名結果',resultStatus==='pending'?'報名已送出，等待管理員審核。':'報名已成功。'); await prepareRegistrationBox(c,box); loadMyCompetitions();
 }
 async function updateRegistration(c,box){
   const nickname=box.querySelector('[data-reg-nickname]')?.value.trim()||''; const note=box.querySelector('[data-reg-note]')?.value.trim()||null; if(!nickname){box.querySelector('[data-reg-msg]').textContent='請輸入暱稱。';return}
