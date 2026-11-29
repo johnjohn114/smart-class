@@ -215,6 +215,19 @@ INSERT INTO public.competitions(id,name,registration_capacity,registration_appro
 VALUES('10000000-0000-4000-8000-000000000003','候補測試',1,false);
 INSERT INTO public.competition_registrations(competition_id,user_id,nickname,status)
 VALUES('10000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','會員一','active');
+
+-- Member two has a historical cancelled registration. Promotion must reactivate
+-- that row instead of violating UNIQUE (competition_id, user_id).
+UPDATE public.competitions SET registration_capacity=2
+WHERE id='10000000-0000-4000-8000-000000000003';
+INSERT INTO public.competition_registrations(competition_id,user_id,nickname,status)
+VALUES('10000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000002','會員二舊暱稱','active');
+UPDATE public.competition_registrations
+SET status='cancelled', cancelled_at=now()
+WHERE competition_id='10000000-0000-4000-8000-000000000003'
+  AND user_id='00000000-0000-4000-8000-000000000002';
+UPDATE public.competitions SET registration_capacity=1
+WHERE id='10000000-0000-4000-8000-000000000003';
 -- A profile without a nickname must not create an unpromotable waitlist row.
 UPDATE public.profiles SET nickname=NULL
 WHERE id='00000000-0000-4000-8000-000000000004';
@@ -274,6 +287,16 @@ BEGIN
       WHERE competition_id='10000000-0000-4000-8000-000000000003'
         AND user_id='00000000-0000-4000-8000-000000000002')<>'approved' THEN
     RAISE EXCEPTION 'promoted registration was not approved';
+  END IF;
+  IF (SELECT count(*) FROM public.competition_registrations
+      WHERE competition_id='10000000-0000-4000-8000-000000000003'
+        AND user_id='00000000-0000-4000-8000-000000000002')<>1 THEN
+    RAISE EXCEPTION 'promotion duplicated an existing registration row';
+  END IF;
+  IF (SELECT cancelled_at FROM public.competition_registrations
+      WHERE competition_id='10000000-0000-4000-8000-000000000003'
+        AND user_id='00000000-0000-4000-8000-000000000002') IS NOT NULL THEN
+    RAISE EXCEPTION 'promotion did not clear cancelled_at on reactivation';
   END IF;
   IF (SELECT nickname FROM public.competition_registrations
       WHERE competition_id='10000000-0000-4000-8000-000000000003'
