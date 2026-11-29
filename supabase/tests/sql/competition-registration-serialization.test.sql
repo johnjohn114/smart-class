@@ -38,7 +38,7 @@ CREATE TABLE public.competition_registrations(
   competition_id uuid NOT NULL REFERENCES public.competitions(id),
   user_id uuid NOT NULL REFERENCES auth.users(id),
   member_no integer,
-  nickname text,
+  nickname text NOT NULL,
   email text,
   note text,
   status text NOT NULL DEFAULT 'active',
@@ -88,13 +88,13 @@ INSERT INTO public.profiles(id,role,member_no,nickname) VALUES
 INSERT INTO public.competitions(id,name,registration_capacity,registration_approval)
 VALUES('10000000-0000-4000-8000-000000000001','容量測試',1,false);
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
-INSERT INTO public.competition_registrations(competition_id,user_id,status)
-VALUES('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','active');
+INSERT INTO public.competition_registrations(competition_id,user_id,nickname,status)
+VALUES('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','會員一','active');
 DO $capacity_reject$
 BEGIN
   BEGIN
-    INSERT INTO public.competition_registrations(competition_id,user_id,status)
-    VALUES('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','active');
+    INSERT INTO public.competition_registrations(competition_id,user_id,nickname,status)
+    VALUES('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','會員二','active');
     RAISE EXCEPTION 'expected capacity rejection';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM='expected capacity rejection' THEN RAISE; END IF;
@@ -106,8 +106,8 @@ UPDATE public.competition_registrations
 SET status='cancelled',cancelled_at=now()
 WHERE competition_id='10000000-0000-4000-8000-000000000001'
   AND user_id='00000000-0000-4000-8000-000000000001';
-INSERT INTO public.competition_registrations(competition_id,user_id,status)
-VALUES('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','active');
+INSERT INTO public.competition_registrations(competition_id,user_id,nickname,status)
+VALUES('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','會員二','active');
 DO $approved_status$
 BEGIN
   IF (SELECT status FROM public.competition_registrations
@@ -121,8 +121,8 @@ $approved_status$;
 -- Approval mode still returns pending, and the deadline is enforced.
 INSERT INTO public.competitions(id,name,registration_capacity,registration_approval,registration_deadline)
 VALUES('10000000-0000-4000-8000-000000000002','審核測試',3,true,now()+interval '1 day');
-INSERT INTO public.competition_registrations(competition_id,user_id,status)
-VALUES('10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000004','active');
+INSERT INTO public.competition_registrations(competition_id,user_id,nickname,status)
+VALUES('10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000004','會員四','active');
 DO $pending_status$
 BEGIN
   IF (SELECT status FROM public.competition_registrations
@@ -183,8 +183,8 @@ SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001'
 DO $deadline_reject$
 BEGIN
   BEGIN
-    INSERT INTO public.competition_registrations(competition_id,user_id,status)
-    VALUES('10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','active');
+    INSERT INTO public.competition_registrations(competition_id,user_id,nickname,status)
+    VALUES('10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','會員一','active');
     RAISE EXCEPTION 'expected deadline rejection';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM='expected deadline rejection' THEN RAISE; END IF;
@@ -196,8 +196,8 @@ $deadline_reject$;
 -- Waitlist idempotency, cancelled-row reactivation, promotion and trigger status.
 INSERT INTO public.competitions(id,name,registration_capacity,registration_approval)
 VALUES('10000000-0000-4000-8000-000000000003','候補測試',1,false);
-INSERT INTO public.competition_registrations(competition_id,user_id,status)
-VALUES('10000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','active');
+INSERT INTO public.competition_registrations(competition_id,user_id,nickname,status)
+VALUES('10000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','會員一','active');
 -- A profile without a nickname must not create an unpromotable waitlist row.
 UPDATE public.profiles SET nickname=NULL
 WHERE id='00000000-0000-4000-8000-000000000004';
@@ -272,9 +272,9 @@ $waitlist_flow$;
 -- Unlimited competitions do not get a false full-capacity rejection.
 INSERT INTO public.competitions(id,name,registration_capacity)
 VALUES('10000000-0000-4000-8000-000000000004','不限名額',NULL);
-INSERT INTO public.competition_registrations(competition_id,user_id,status)
-VALUES('10000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','active'),
-      ('10000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000002','active');
+INSERT INTO public.competition_registrations(competition_id,user_id,nickname,status)
+VALUES('10000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','會員一','active'),
+      ('10000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000002','會員二','active');
 
 
 -- True two-session race: only one of two simultaneous members may take the
@@ -313,16 +313,16 @@ SELECT dblink_exec('registration_race_2',
 SELECT dblink_send_query(
   'registration_race_1',
   $q$WITH ins AS (
-      INSERT INTO public.competition_registrations(competition_id,user_id,status)
-      VALUES('10000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000001','active')
+      INSERT INTO public.competition_registrations(competition_id,user_id,nickname,status)
+      VALUES('10000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000001','會員一','active')
       RETURNING 1
     ) SELECT count(*)::integer AS inserted FROM ins$q$
 );
 SELECT dblink_send_query(
   'registration_race_2',
   $q$WITH ins AS (
-      INSERT INTO public.competition_registrations(competition_id,user_id,status)
-      VALUES('10000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000002','active')
+      INSERT INTO public.competition_registrations(competition_id,user_id,nickname,status)
+      VALUES('10000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000002','會員二','active')
       RETURNING 1
     ) SELECT count(*)::integer AS inserted FROM ins$q$
 );
