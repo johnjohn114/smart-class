@@ -316,6 +316,39 @@ INSERT INTO public.competition_registrations(competition_id,user_id,nickname,sta
 VALUES('10000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','會員一','active'),
       ('10000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000002','會員二','active');
 
+-- Zero capacity is treated as unlimited by registration, so it must not
+-- expose a meaningless waitlist or allow an admin promotion.
+INSERT INTO public.competitions(id,name,registration_capacity,waitlist_enabled)
+VALUES('10000000-0000-4000-8000-000000000007','零名額代表不限額',0,true);
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',false);
+DO $zero_capacity_waitlist$
+BEGIN
+  BEGIN
+    PERFORM public.join_competition_waitlist('10000000-0000-4000-8000-000000000007',NULL);
+    RAISE EXCEPTION 'expected zero-capacity waitlist rejection';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='expected zero-capacity waitlist rejection' THEN RAISE; END IF;
+    IF SQLERRM NOT LIKE '%沒有設定有限名額%' THEN RAISE; END IF;
+  END;
+END
+$zero_capacity_waitlist$;
+
+-- SECURITY DEFINER waitlist RPCs are not executable by anonymous callers.
+DO $waitlist_rpc_acl$
+BEGIN
+  IF has_function_privilege('anon','public.join_competition_waitlist(uuid,text)','EXECUTE')
+     OR has_function_privilege('anon','public.leave_competition_waitlist(uuid)','EXECUTE')
+     OR has_function_privilege('anon','public.admin_promote_competition_waitlist(uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'anonymous role unexpectedly has waitlist RPC execute privilege';
+  END IF;
+  IF NOT has_function_privilege('authenticated','public.join_competition_waitlist(uuid,text)','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.leave_competition_waitlist(uuid)','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.admin_promote_competition_waitlist(uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'authenticated role is missing waitlist RPC execute privilege';
+  END IF;
+END
+$waitlist_rpc_acl$;
+
 
 -- True two-session race: only one of two simultaneous members may take the
 -- final seat. dblink sessions use the same isolated CI database, never hosted
