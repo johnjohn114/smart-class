@@ -210,6 +210,53 @@ BEGIN
 END
 $deadline_reject$;
 
+-- Reactivation must use the competition-first RPC; direct PATCH is rejected.
+INSERT INTO public.competitions(id,name,registration_capacity,registration_approval,registration_deadline)
+VALUES('10000000-0000-4000-8000-000000000008','安全重新報名測試',2,false,now()+interval '1 day');
+INSERT INTO public.competition_registrations(competition_id,user_id,nickname,status)
+VALUES('10000000-0000-4000-8000-000000000008','00000000-0000-4000-8000-000000000001','會員一','active');
+UPDATE public.competition_registrations SET status='cancelled',cancelled_at=now()
+WHERE competition_id='10000000-0000-4000-8000-000000000008'
+  AND user_id='00000000-0000-4000-8000-000000000001';
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+DO $direct_reactivation_rejected$
+BEGIN
+  BEGIN
+    UPDATE public.competition_registrations SET status='active',cancelled_at=NULL
+    WHERE competition_id='10000000-0000-4000-8000-000000000008'
+      AND user_id='00000000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'expected direct reactivation rejection';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='expected direct reactivation rejection' THEN RAISE; END IF;
+    IF SQLERRM NOT LIKE '%請使用安全的重新報名流程%' THEN RAISE; END IF;
+  END;
+END
+$direct_reactivation_rejected$;
+DO $serialized_reactivation$
+DECLARE result jsonb;
+BEGIN
+  result:=public.reactivate_competition_registration(
+    '10000000-0000-4000-8000-000000000008','會員一','重新報名測試','{"division":"A"}'::jsonb
+  );
+  IF (result->>'status')<>'approved' THEN RAISE EXCEPTION 'serialized reactivation status mismatch'; END IF;
+  IF (SELECT status FROM public.competition_registrations
+      WHERE competition_id='10000000-0000-4000-8000-000000000008'
+        AND user_id='00000000-0000-4000-8000-000000000001')<>'approved' THEN
+    RAISE EXCEPTION 'serialized reactivation did not update the row';
+  END IF;
+  IF (SELECT cancelled_at FROM public.competition_registrations
+      WHERE competition_id='10000000-0000-4000-8000-000000000008'
+        AND user_id='00000000-0000-4000-8000-000000000001') IS NOT NULL THEN
+    RAISE EXCEPTION 'serialized reactivation did not clear cancelled_at';
+  END IF;
+  IF (SELECT custom_fields FROM public.competition_registrations
+      WHERE competition_id='10000000-0000-4000-8000-000000000008'
+        AND user_id='00000000-0000-4000-8000-000000000001')<>'{"division":"A"}'::jsonb THEN
+    RAISE EXCEPTION 'serialized reactivation did not save custom fields';
+  END IF;
+END
+$serialized_reactivation$;
+
 -- Waitlist idempotency, cancelled-row reactivation, promotion and trigger status.
 INSERT INTO public.competitions(id,name,registration_capacity,registration_approval)
 VALUES('10000000-0000-4000-8000-000000000003','候補測試',1,false);
@@ -338,7 +385,8 @@ DO $waitlist_rpc_acl$
 BEGIN
   IF has_function_privilege('anon','public.join_competition_waitlist(uuid,text)','EXECUTE')
      OR has_function_privilege('anon','public.leave_competition_waitlist(uuid)','EXECUTE')
-     OR has_function_privilege('anon','public.admin_promote_competition_waitlist(uuid)','EXECUTE') THEN
+     OR has_function_privilege('anon','public.admin_promote_competition_waitlist(uuid)','EXECUTE')
+     OR has_function_privilege('anon','public.reactivate_competition_registration(uuid,text,text,jsonb)','EXECUTE') THEN
     RAISE EXCEPTION 'anonymous role unexpectedly has waitlist RPC execute privilege';
   END IF;
   IF NOT has_function_privilege('authenticated','public.join_competition_waitlist(uuid,text)','EXECUTE')
