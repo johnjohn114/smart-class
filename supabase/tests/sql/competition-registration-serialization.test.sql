@@ -124,6 +124,52 @@ END
 $pending_status$;
 UPDATE public.competitions SET registration_deadline=now()-interval '1 second'
 WHERE id='10000000-0000-4000-8000-000000000002';
+
+-- Existing member edits and admin review remain valid after the deadline.
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',false);
+UPDATE public.competition_registrations
+SET note='截止後仍可修改既有資料'
+WHERE competition_id='10000000-0000-4000-8000-000000000002'
+  AND user_id='00000000-0000-4000-8000-000000000004';
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
+UPDATE public.competition_registrations
+SET status='approved'
+WHERE competition_id='10000000-0000-4000-8000-000000000002'
+  AND user_id='00000000-0000-4000-8000-000000000004';
+DO $post_deadline_review$
+BEGIN
+  IF (SELECT status FROM public.competition_registrations
+      WHERE competition_id='10000000-0000-4000-8000-000000000002'
+        AND user_id='00000000-0000-4000-8000-000000000004') <> 'approved' THEN
+    RAISE EXCEPTION 'admin review after deadline failed';
+  END IF;
+  IF (SELECT note FROM public.competition_registrations
+      WHERE competition_id='10000000-0000-4000-8000-000000000002'
+        AND user_id='00000000-0000-4000-8000-000000000004') <> '截止後仍可修改既有資料' THEN
+    RAISE EXCEPTION 'member edit after deadline failed';
+  END IF;
+END
+$post_deadline_review$;
+
+-- Even a status-preserving update cannot move a registration to another event.
+INSERT INTO public.competitions(id,name,registration_capacity)
+VALUES('10000000-0000-4000-8000-000000000006','不可轉移測試',5);
+DO $immutable_registration$
+BEGIN
+  BEGIN
+    UPDATE public.competition_registrations
+       SET competition_id='10000000-0000-4000-8000-000000000006'
+     WHERE competition_id='10000000-0000-4000-8000-000000000002'
+       AND user_id='00000000-0000-4000-8000-000000000004';
+    RAISE EXCEPTION 'expected immutable registration rejection';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='expected immutable registration rejection' THEN RAISE; END IF;
+    IF SQLERRM NOT LIKE '%不可變更報名所屬活動或會員%' THEN RAISE; END IF;
+  END;
+END
+$immutable_registration$;
+
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
 DO $deadline_reject$
 BEGIN
   BEGIN
