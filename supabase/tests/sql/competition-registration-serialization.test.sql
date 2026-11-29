@@ -186,4 +186,83 @@ INSERT INTO public.competition_registrations(competition_id,user_id,status)
 VALUES('10000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','active'),
       ('10000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000002','active');
 
-\echo 'PASS: competition registration capacity, approval, cancellation, waitlist, promotion and deadline regression checks'
+
+-- True two-session race: only one of two simultaneous members may take the
+-- final seat. dblink sessions use the same isolated CI database, never hosted
+-- Supabase. A short BEFORE INSERT pause makes the overlap deterministic.
+CREATE EXTENSION IF NOT EXISTS dblink;
+CREATE OR REPLACE FUNCTION public.test_pause_competition_registration_race()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.competition_id='10000000-0000-4000-8000-000000000005' THEN
+    PERFORM pg_sleep(1);
+  END IF;
+  RETURN NEW;
+END;
+$;
+CREATE TRIGGER a_test_pause_registration_race
+BEFORE INSERT ON public.competition_registrations
+FOR EACH ROW EXECUTE FUNCTION public.test_pause_competition_registration_race();
+
+INSERT INTO public.competitions(id,name,registration_capacity)
+VALUES('10000000-0000-4000-8000-000000000005','同時搶最後名額',1);
+
+SELECT dblink_connect(
+  'registration_race_1',
+  'host=127.0.0.1 port=5432 dbname=competition_registration_test user=postgres password=postgres'
+);
+SELECT dblink_connect(
+  'registration_race_2',
+  'host=127.0.0.1 port=5432 dbname=competition_registration_test user=postgres password=postgres'
+);
+SELECT dblink_exec('registration_race_1',
+  $SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false)$);
+SELECT dblink_exec('registration_race_2',
+  $SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false)$);
+
+SELECT dblink_send_query(
+  'registration_race_1',
+  $WITH ins AS (
+      INSERT INTO public.competition_registrations(competition_id,user_id,status)
+      VALUES('10000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000001','active')
+      RETURNING 1
+    ) SELECT count(*)::integer AS inserted FROM ins$
+);
+SELECT dblink_send_query(
+  'registration_race_2',
+  $WITH ins AS (
+      INSERT INTO public.competition_registrations(competition_id,user_id,status)
+      VALUES('10000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000002','active')
+      RETURNING 1
+    ) SELECT count(*)::integer AS inserted FROM ins$
+);
+
+CREATE TEMP TABLE registration_race_results(inserted integer NOT NULL);
+INSERT INTO registration_race_results
+SELECT inserted FROM dblink_get_result('registration_race_1',false) AS r(inserted integer);
+INSERT INTO registration_race_results
+SELECT inserted FROM dblink_get_result('registration_race_2',false) AS r(inserted integer);
+
+DO $assert_single_winner$
+DECLARE winners integer; total integer;
+BEGIN
+  SELECT coalesce(sum(inserted),0),count(*) INTO winners,total
+  FROM registration_race_results;
+  IF winners<>1 OR total<>1 THEN
+    RAISE EXCEPTION 'expected exactly one successful concurrent registration; successes=%, results=%',winners,total;
+  END IF;
+  IF (SELECT count(*) FROM public.competition_registrations
+      WHERE competition_id='10000000-0000-4000-8000-000000000005'
+        AND status IN ('active','pending','approved'))<>1 THEN
+    RAISE EXCEPTION 'concurrent registration race overbooked the final seat';
+  END IF;
+END
+$assert_single_winner$;
+
+SELECT dblink_disconnect('registration_race_1');
+SELECT dblink_disconnect('registration_race_2');
+DROP TRIGGER a_test_pause_registration_race ON public.competition_registrations;
+DROP FUNCTION public.test_pause_competition_registration_race();
+
+\echo 'PASS: competition registration concurrency and single-winner regression checks'
+
