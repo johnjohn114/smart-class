@@ -4,7 +4,7 @@
 BEGIN;
 
 -- Serialize all capacity-affecting registration writes per competition.
--- Cancellation/rejection also takes this lock so a simultaneous promotion
+-- Cancellation/rejection takes this lock so a simultaneous promotion
 -- cannot race a seat being released.
 CREATE OR REPLACE FUNCTION public.check_competition_registration_rules()
 RETURNS trigger
@@ -31,6 +31,16 @@ BEGIN
     END IF;
 
     IF NEW.status = 'cancelled' THEN
+      -- Releasing a seat must use the same competition mutex as registrations
+      -- and promotions, while remaining allowed after the public deadline.
+      SELECT *
+        INTO c
+        FROM public.competitions
+       WHERE id = NEW.competition_id
+       FOR UPDATE;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION '找不到活動／比賽';
+      END IF;
       RETURN NEW;
     END IF;
 
@@ -44,6 +54,17 @@ BEGIN
            AND role = 'admin'
       ) THEN
         RAISE EXCEPTION '只有管理員可以審核報名';
+      END IF;
+      IF NEW.status = 'rejected' THEN
+        -- Rejection releases a reserved pending seat; serialize that release.
+        SELECT *
+          INTO c
+          FROM public.competitions
+         WHERE id = NEW.competition_id
+         FOR UPDATE;
+        IF NOT FOUND THEN
+          RAISE EXCEPTION '找不到活動／比賽';
+        END IF;
       END IF;
       RETURN NEW;
     END IF;
@@ -141,8 +162,9 @@ BEGIN
     RAISE EXCEPTION '報名已截止';
   END IF;
 
-  IF v_comp.registration_capacity IS NULL THEN
-    RAISE EXCEPTION '此活動沒有設定名額上限';
+  IF v_comp.registration_capacity IS NULL
+     OR v_comp.registration_capacity <= 0 THEN
+    RAISE EXCEPTION '此活動沒有設定有限名額，不需要候補';
   END IF;
 
   IF EXISTS (
@@ -282,6 +304,15 @@ REVOKE ALL ON FUNCTION public.leave_competition_waitlist(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.leave_competition_waitlist(uuid) FROM anon;
 GRANT EXECUTE ON FUNCTION public.leave_competition_waitlist(uuid) TO authenticated;
 
+-- SECURITY DEFINER waitlist RPCs must never be callable by anonymous users.
+REVOKE ALL ON FUNCTION public.join_competition_waitlist(uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.join_competition_waitlist(uuid, text) FROM anon;
+GRANT EXECUTE ON FUNCTION public.join_competition_waitlist(uuid, text) TO authenticated;
+
+REVOKE ALL ON FUNCTION public.admin_promote_competition_waitlist(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.admin_promote_competition_waitlist(uuid) FROM anon;
+GRANT EXECUTE ON FUNCTION public.admin_promote_competition_waitlist(uuid) TO authenticated;
+
 -- Always acquire locks in the same order: competition, then waitlist row.
 -- This avoids the old waitlist->competition order and serializes promotions
 -- against direct registrations, waitlist joins, and cancellations.
@@ -344,8 +375,9 @@ BEGIN
     RAISE EXCEPTION '候補狀態已變更，請重新整理';
   END IF;
 
-  IF v_comp.registration_capacity IS NULL THEN
-    RAISE EXCEPTION '此活動沒有設定名額上限';
+  IF v_comp.registration_capacity IS NULL
+     OR v_comp.registration_capacity <= 0 THEN
+    RAISE EXCEPTION '此活動沒有設定有限名額，不能遞補候補';
   END IF;
 
   -- A member can register directly after joining the waitlist if a seat opens.
