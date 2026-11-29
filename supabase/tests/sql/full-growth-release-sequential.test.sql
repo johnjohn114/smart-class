@@ -162,6 +162,10 @@ ALTER TABLE public.growth_activity_days
   ADD CONSTRAINT ci_growth_activity_days_user_date_pk
   PRIMARY KEY (user_id, activity_date);
 
+-- The authorization fixture creates a void-returning catalog placeholder;
+-- remove that test-only signature before recreating the production jsonb RPC.
+DROP FUNCTION public.record_growth_activity();
+
 -- Production baseline RPC (2026-11-08 schema snapshot). It is created after
 -- the user-scope migration so its dependency is the hardened achievement RPC,
 -- and before migration 004 so the intended authenticated EXECUTE grant is
