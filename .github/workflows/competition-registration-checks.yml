@@ -1,0 +1,43 @@
+name: Competition Registration Regression Checks
+
+on:
+  pull_request:
+    paths:
+      - "app.js"
+      - "supabase/migrations/202611290001_competition_registration_capacity_serialization.sql"
+      - "supabase/tests/sql/competition-registration-serialization.test.sql"
+      - ".github/workflows/competition-registration-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  competition-registration-postgres:
+    name: Isolated PostgreSQL 17 registration and waitlist regression
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: competition_registration_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d competition_registration_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Check browser JavaScript syntax
+        run: node --check app.js
+      - name: Run isolated registration, capacity, waitlist and promotion tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/competition_registration_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/competition-registration-serialization.test.sql
