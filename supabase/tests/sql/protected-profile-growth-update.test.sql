@@ -522,3 +522,46 @@ END
 $final$;
 
 \echo 'PASS: registration reward succeeds; member protections and growth RPC ACLs remain enforced'
+
+
+-- Administrator manually marks a member present: award once, even on repeated calls.
+INSERT INTO public.competitions(id,name,published,checkin_points)
+VALUES('00000000-0000-4000-8000-000000000023','CI 管理員手動簽到活動',true,6);
+INSERT INTO public.competition_registrations(id,competition_id,user_id,status)
+VALUES('00000000-0000-4000-8000-000000000024','00000000-0000-4000-8000-000000000023','00000000-0000-4000-8000-000000000001','approved');
+
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
+SET ROLE authenticated;
+SELECT public.admin_mark_competition_member_attendance(
+  '00000000-0000-4000-8000-000000000023',
+  '00000000-0000-4000-8000-000000000001',
+  'checked_in','CI 管理員補登'
+);
+SELECT public.admin_mark_competition_member_attendance(
+  '00000000-0000-4000-8000-000000000023',
+  '00000000-0000-4000-8000-000000000001',
+  'checked_in','CI 重複補登'
+);
+RESET ROLE;
+
+DO $admin_manual_attendance_once$
+BEGIN
+  -- Member had 12 points; registration adds 5, manual check-in adds 6 exactly once.
+  IF (SELECT growth_points FROM public.profiles
+      WHERE id='00000000-0000-4000-8000-000000000001') <> 23 THEN
+    RAISE EXCEPTION 'FAIL: admin manual attendance awarded unexpected points';
+  END IF;
+  IF (SELECT count(*) FROM public.competition_attendance
+      WHERE competition_id='00000000-0000-4000-8000-000000000023'
+        AND user_id='00000000-0000-4000-8000-000000000001'
+        AND status='checked_in' AND points_awarded=6) <> 1 THEN
+    RAISE EXCEPTION 'FAIL: admin manual attendance row missing or duplicated';
+  END IF;
+  IF (SELECT count(*) FROM public.growth_point_transactions
+      WHERE source_key='admin-checkin:00000000-0000-4000-8000-000000000023:00000000-0000-4000-8000-000000000001') <> 1 THEN
+    RAISE EXCEPTION 'FAIL: admin manual check-in transaction missing or duplicated';
+  END IF;
+END
+$admin_manual_attendance_once$;
+
+\echo 'PASS: administrator manual attendance awards check-in points exactly once'
