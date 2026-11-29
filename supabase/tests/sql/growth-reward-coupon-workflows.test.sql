@@ -405,9 +405,9 @@ BEGIN
     'SET request.jwt.claim.sub = ''00000000-0000-4000-8000-000000000007''');
 
   IF dblink_send_query('redeem_a',
-    $SELECT public.test_redeem_result('10000000-0000-4000-8000-000000000006')$) <> 1
+    $$SELECT public.test_redeem_result('10000000-0000-4000-8000-000000000006')$$) <> 1
      OR dblink_send_query('redeem_b',
-    $SELECT public.test_redeem_result('10000000-0000-4000-8000-000000000006')$) <> 1 THEN
+    $$SELECT public.test_redeem_result('10000000-0000-4000-8000-000000000006')$$) <> 1 THEN
     RAISE EXCEPTION 'FAIL: could not start concurrent redemption sessions';
   END IF;
 
