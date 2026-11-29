@@ -504,6 +504,6 @@ $concurrent_use$;
 
 DROP TRIGGER test_pause_race_coupon_use ON public.coupons;
 DROP FUNCTION public.test_pause_coupon_write();
-DROP FUNCTION public.test_redeem_result();
+DROP FUNCTION public.test_redeem_result(uuid);
 
 SELECT 'PASS: coupon redemption/use and multi-session concurrency regression scenarios' AS result;
