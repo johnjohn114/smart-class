@@ -20,6 +20,12 @@ BEGIN
   -- Existing registration edits and admin review must remain possible after
   -- the public registration deadline. They do not consume a new seat.
   IF TG_OP = 'UPDATE' THEN
+    -- A registration cannot be moved to another competition or reassigned.
+    IF NEW.competition_id IS DISTINCT FROM OLD.competition_id
+       OR NEW.user_id IS DISTINCT FROM OLD.user_id THEN
+      RAISE EXCEPTION '不可變更報名所屬活動或會員';
+    END IF;
+
     IF NEW.status = OLD.status THEN
       RETURN NEW;
     END IF;
