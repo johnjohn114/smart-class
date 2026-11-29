@@ -448,10 +448,11 @@ async function refreshRegistrationCapacity(c,box){
   wait.innerHTML='';
   if(c.waitlist_enabled===false)return;
   const own=await getMyRegistration(c.id);
-  if(['active','approved','pending'].includes(own?.status||''))return;
+  const hasActiveRegistration=['active','approved','pending'].includes(own?.status||'');
   const wl=await getMyWaitlist(c.id);
+  if(hasActiveRegistration&&wl?.status!=='waiting')return;
   if(wl?.status==='waiting'){
-    wait.innerHTML='<div class="registrationStatus">🕐 你目前在候補第 '+esc(wl.position)+' 位</div><div class="competitionActions"><button class="btn secondary" type="button" data-leave-waitlist>取消候補</button></div>';
+    wait.innerHTML='<div class="registrationStatus">'+(hasActiveRegistration?'✅ 你已有有效報名，同時仍在候補名單中，建議取消候補。':'🕐 你目前在候補第 '+esc(wl.position)+' 位')+'</div><div class="competitionActions"><button class="btn secondary" type="button" data-leave-waitlist>取消候補</button></div>';
     wait.querySelector('[data-leave-waitlist]')?.addEventListener('click',async()=>{
       const b=wait.querySelector('[data-leave-waitlist]');
       if(!confirm('確定要取消這場活動的候補嗎？'))return;
@@ -464,6 +465,7 @@ async function refreshRegistrationCapacity(c,box){
     });
     return;
   }
+  if(hasActiveRegistration)return;
   if(wl?.status==='promoted'){
     wait.innerHTML='<div class="registrationStatus">🟢 你已由候補遞補，請重新整理查看報名狀態。</div>';
     return;
