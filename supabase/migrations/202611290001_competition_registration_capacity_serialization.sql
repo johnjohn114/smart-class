@@ -299,6 +299,8 @@ DECLARE
   v_comp public.competitions%rowtype;
   v_count integer;
   v_reg public.competition_registrations%rowtype;
+  v_profile public.profiles%rowtype;
+  v_nickname text;
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.profiles
@@ -368,13 +370,29 @@ BEGIN
     RAISE EXCEPTION '目前仍沒有空缺名額';
   END IF;
 
+  -- Older waitlist rows may have a NULL nickname even though the
+  -- registration table requires one. Fall back to the current profile.
+  SELECT *
+    INTO v_profile
+    FROM public.profiles
+   WHERE id = v_wait.user_id;
+
+  v_nickname := coalesce(
+    nullif(btrim(v_wait.nickname), ''),
+    nullif(btrim(v_profile.nickname), '')
+  );
+
+  IF v_nickname IS NULL THEN
+    RAISE EXCEPTION '候補會員尚未設定暱稱，請先更新會員資料再遞補';
+  END IF;
+
   INSERT INTO public.competition_registrations(
     competition_id, user_id, member_no, nickname, email, note, status,
     custom_fields
   )
   VALUES (
-    v_comp.id, v_wait.user_id, v_wait.member_no, v_wait.nickname,
-    v_wait.email, v_wait.note,
+    v_comp.id, v_wait.user_id, coalesce(v_wait.member_no, v_profile.member_no), v_nickname,
+    coalesce(v_wait.email, (SELECT email FROM auth.users WHERE id=v_wait.user_id)), v_wait.note,
     CASE WHEN coalesce(v_comp.registration_approval, false)
          THEN 'pending' ELSE 'active' END,
     '{}'::jsonb
