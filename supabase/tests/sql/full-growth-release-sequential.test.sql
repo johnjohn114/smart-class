@@ -220,15 +220,28 @@ $function$;
 -- active-day and login-streak counts.
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000070',false);
 SET ROLE authenticated;
-SELECT public.record_growth_activity();
-SELECT public.record_growth_activity();
-RESET ROLE;
 
 DO $daily_activity_idempotency$
 DECLARE
+  first_result jsonb;
+  second_result jsonb;
   first_row_count integer;
   current_month_days integer;
 BEGIN
+  first_result := public.record_growth_activity();
+  second_result := public.record_growth_activity();
+
+  IF first_result->>'active_days' <> '1'
+     OR second_result->>'active_days' <> '1' THEN
+    RAISE EXCEPTION 'same-day activity retry returned active_days %, then %; expected 1 both times',
+      first_result->>'active_days', second_result->>'active_days';
+  END IF;
+  IF first_result->>'login_streak' <> '1'
+     OR second_result->>'login_streak' <> '1' THEN
+    RAISE EXCEPTION 'same-day activity retry returned login_streak %, then %; expected 1 both times',
+      first_result->>'login_streak', second_result->>'login_streak';
+  END IF;
+
   SELECT count(*) INTO first_row_count
   FROM public.growth_activity_days
   WHERE user_id='00000000-0000-4000-8000-000000000070'
@@ -246,6 +259,8 @@ BEGIN
   END IF;
 END
 $daily_activity_idempotency$;
+
+RESET ROLE;
 
 -- Final ownership and ACL assertions.
 DO $final_acl$
