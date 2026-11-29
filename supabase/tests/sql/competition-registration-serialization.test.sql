@@ -192,14 +192,14 @@ VALUES('10000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000
 -- Supabase. A short BEFORE INSERT pause makes the overlap deterministic.
 CREATE EXTENSION IF NOT EXISTS dblink;
 CREATE OR REPLACE FUNCTION public.test_pause_competition_registration_race()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $q$
 BEGIN
   IF NEW.competition_id='10000000-0000-4000-8000-000000000005' THEN
     PERFORM pg_sleep(1);
   END IF;
   RETURN NEW;
 END;
-$;
+$q$;
 CREATE TRIGGER a_test_pause_registration_race
 BEFORE INSERT ON public.competition_registrations
 FOR EACH ROW EXECUTE FUNCTION public.test_pause_competition_registration_race();
