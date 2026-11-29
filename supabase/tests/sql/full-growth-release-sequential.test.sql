@@ -221,12 +221,10 @@ $function$;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000070',false);
 SET ROLE authenticated;
 
-DO $daily_activity_idempotency$
+DO $daily_activity_rpc_results$
 DECLARE
   first_result jsonb;
   second_result jsonb;
-  first_row_count integer;
-  current_month_days integer;
 BEGIN
   first_result := public.record_growth_activity();
   second_result := public.record_growth_activity();
@@ -241,7 +239,18 @@ BEGIN
     RAISE EXCEPTION 'same-day activity retry returned login_streak %, then %; expected 1 both times',
       first_result->>'login_streak', second_result->>'login_streak';
   END IF;
+END
+$daily_activity_rpc_results$;
 
+RESET ROLE;
+
+-- Inspect persisted rows as the database owner; the API role intentionally
+-- has no direct table privileges because the SECURITY DEFINER RPC owns writes.
+DO $daily_activity_storage$
+DECLARE
+  first_row_count integer;
+  current_month_days integer;
+BEGIN
   SELECT count(*) INTO first_row_count
   FROM public.growth_activity_days
   WHERE user_id='00000000-0000-4000-8000-000000000070'
@@ -258,7 +267,7 @@ BEGIN
     RAISE EXCEPTION 'same-day activity retry counted % active days; expected exactly one', current_month_days;
   END IF;
 END
-$daily_activity_idempotency$;
+$daily_activity_storage$;
 
 RESET ROLE;
 
