@@ -188,6 +188,24 @@ INSERT INTO public.competitions(id,name,registration_capacity,registration_appro
 VALUES('10000000-0000-4000-8000-000000000003','候補測試',1,false);
 INSERT INTO public.competition_registrations(competition_id,user_id,status)
 VALUES('10000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','active');
+-- A profile without a nickname must not create an unpromotable waitlist row.
+UPDATE public.profiles SET nickname=NULL
+WHERE id='00000000-0000-4000-8000-000000000004';
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',false);
+DO $waitlist_nickname_required$
+BEGIN
+  BEGIN
+    PERFORM public.join_competition_waitlist('10000000-0000-4000-8000-000000000003',NULL);
+    RAISE EXCEPTION 'expected missing nickname rejection';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM='expected missing nickname rejection' THEN RAISE; END IF;
+    IF SQLERRM NOT LIKE '%請先設定會員暱稱%' THEN RAISE; END IF;
+  END;
+END
+$waitlist_nickname_required$;
+UPDATE public.profiles SET nickname='會員四'
+WHERE id='00000000-0000-4000-8000-000000000004';
+
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
 DO $waitlist_flow$
 DECLARE first_join jsonb; second_join jsonb; wait_id uuid;
