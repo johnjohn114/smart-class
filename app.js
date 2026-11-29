@@ -451,7 +451,17 @@ async function refreshRegistrationCapacity(c,box){
   if(['active','approved','pending'].includes(own?.status||''))return;
   const wl=await getMyWaitlist(c.id);
   if(wl?.status==='waiting'){
-    wait.innerHTML='<div class="registrationStatus">🕐 你目前在候補第 '+esc(wl.position)+' 位</div>';
+    wait.innerHTML='<div class="registrationStatus">🕐 你目前在候補第 '+esc(wl.position)+' 位</div><div class="competitionActions"><button class="btn secondary" type="button" data-leave-waitlist>取消候補</button></div>';
+    wait.querySelector('[data-leave-waitlist]')?.addEventListener('click',async()=>{
+      const b=wait.querySelector('[data-leave-waitlist]');
+      if(!confirm('確定要取消這場活動的候補嗎？'))return;
+      b.disabled=true;b.textContent='取消中…';
+      const rr=await fetch(SUPABASE_URL+'/rest/v1/rpc/leave_competition_waitlist',{method:'POST',headers:{...auth(),Prefer:'return=representation'},body:JSON.stringify({p_competition_id:c.id})});
+      const d=await rr.json().catch(()=>({}));
+      if(!rr.ok){box.querySelector('[data-reg-msg]').textContent='❌ '+(d.message||d.hint||'取消候補失敗');b.disabled=false;b.textContent='取消候補';return}
+      box.querySelector('[data-reg-msg]').textContent=d.already?'ℹ️ 目前沒有等待中的候補紀錄。':'✅ 已取消候補。';
+      await refreshRegistrationCapacity(c,box);
+    });
     return;
   }
   if(wl?.status==='promoted'){
