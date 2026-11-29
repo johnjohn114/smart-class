@@ -17,16 +17,40 @@ DECLARE
   active_count integer;
   next_status text;
 BEGIN
-  -- A cancellation/rejection only releases capacity. Do not lock the
-  -- competition row after PostgreSQL has already locked the registration row:
-  -- a concurrent new INSERT could otherwise hold the competition lock while
-  -- waiting on this row's unique key, creating a lock-order cycle. A concurrent
-  -- registration may conservatively see the old active row until this commits,
-  -- which can reject a seat temporarily but cannot overbook it.
-  IF NEW.status IN ('cancelled', 'rejected') THEN
-    RETURN NEW;
+  -- Existing registration edits and admin review must remain possible after
+  -- the public registration deadline. They do not consume a new seat.
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.status = OLD.status THEN
+      RETURN NEW;
+    END IF;
+
+    IF NEW.status = 'cancelled' THEN
+      RETURN NEW;
+    END IF;
+
+    IF NEW.status IN ('approved', 'rejected') THEN
+      IF OLD.status <> 'pending' THEN
+        RAISE EXCEPTION '只有待審核報名可以變更審核結果';
+      END IF;
+      IF NOT EXISTS (
+        SELECT 1 FROM public.profiles
+         WHERE id = auth.uid()
+           AND role = 'admin'
+      ) THEN
+        RAISE EXCEPTION '只有管理員可以審核報名';
+      END IF;
+      RETURN NEW;
+    END IF;
+
+    IF NEW.status <> 'active' THEN
+      RAISE EXCEPTION '不允許的報名狀態變更';
+    END IF;
+  ELSIF TG_OP = 'INSERT' AND NEW.status IN ('cancelled', 'rejected') THEN
+    RAISE EXCEPTION '新報名不可使用取消或拒絕狀態';
   END IF;
 
+  -- Only a new registration or a reactivation takes a seat. Serialize these
+  -- operations on the competition row before checking deadline/capacity.
   SELECT *
     INTO c
     FROM public.competitions
@@ -61,12 +85,7 @@ BEGIN
     ELSE 'approved'
   END;
 
-  IF TG_OP = 'INSERT' THEN
-    NEW.status := next_status;
-  ELSIF TG_OP = 'UPDATE' AND NEW.status = 'active' THEN
-    NEW.status := next_status;
-  END IF;
-
+  NEW.status := next_status;
   RETURN NEW;
 END;
 $function$;
