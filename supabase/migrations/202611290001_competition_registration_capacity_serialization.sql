@@ -298,10 +298,6 @@ REVOKE ALL ON FUNCTION public.join_competition_waitlist(uuid, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.join_competition_waitlist(uuid, text) FROM anon;
 GRANT EXECUTE ON FUNCTION public.join_competition_waitlist(uuid, text) TO authenticated;
 
-REVOKE ALL ON FUNCTION public.admin_promote_competition_waitlist(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.admin_promote_competition_waitlist(uuid) FROM anon;
-GRANT EXECUTE ON FUNCTION public.admin_promote_competition_waitlist(uuid) TO authenticated;
-
 -- Always acquire locks in the same order: competition, then waitlist row.
 -- This avoids the old waitlist->competition order and serializes promotions
 -- against direct registrations, waitlist joins, and cancellations.
@@ -463,5 +459,10 @@ EXCEPTION
     RAISE EXCEPTION '此會員已經有報名紀錄';
 END;
 $function$;
+
+-- The promotion function must exist before its execution privileges are set.
+REVOKE ALL ON FUNCTION public.admin_promote_competition_waitlist(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.admin_promote_competition_waitlist(uuid) FROM anon;
+GRANT EXECUTE ON FUNCTION public.admin_promote_competition_waitlist(uuid) TO authenticated;
 
 COMMIT;
