@@ -216,25 +216,25 @@ SELECT dblink_connect(
   'host=127.0.0.1 port=5432 dbname=competition_registration_test user=postgres password=postgres'
 );
 SELECT dblink_exec('registration_race_1',
-  $SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false)$);
+  'SET request.jwt.claim.sub = ''00000000-0000-4000-8000-000000000001''');
 SELECT dblink_exec('registration_race_2',
-  $SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false)$);
+  'SET request.jwt.claim.sub = ''00000000-0000-4000-8000-000000000002''');
 
 SELECT dblink_send_query(
   'registration_race_1',
-  $WITH ins AS (
+  $q$WITH ins AS (
       INSERT INTO public.competition_registrations(competition_id,user_id,status)
       VALUES('10000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000001','active')
       RETURNING 1
-    ) SELECT count(*)::integer AS inserted FROM ins$
+    ) SELECT count(*)::integer AS inserted FROM ins$q$
 );
 SELECT dblink_send_query(
   'registration_race_2',
-  $WITH ins AS (
+  $q$WITH ins AS (
       INSERT INTO public.competition_registrations(competition_id,user_id,status)
       VALUES('10000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000002','active')
       RETURNING 1
-    ) SELECT count(*)::integer AS inserted FROM ins$
+    ) SELECT count(*)::integer AS inserted FROM ins$q$
 );
 
 CREATE TEMP TABLE registration_race_results(inserted integer NOT NULL);
