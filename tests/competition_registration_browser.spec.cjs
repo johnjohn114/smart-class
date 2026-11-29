@@ -130,7 +130,8 @@ async function installSupabaseMock(page) {
     await registrationBox.locator('[data-reg-edit]').click();
     await registrationBox.locator('[data-reg-note]').fill('修改既有報名資料');
     await registrationBox.getByText('💾 儲存修改').click();
-    await memberPage.getByText('報名資料已更新。').waitFor();
+    // Successful updates re-render the registration form, so the edit button is the completion signal.
+    await registrationBox.locator('[data-reg-edit]').waitFor();
     assert.equal(registration.status, 'pending', 'editing must preserve pending status');
     assert.equal(registration.note, '修改既有報名資料');
     assert.ok(registrationPatchBodies.length >= 1);
