@@ -8,7 +8,7 @@ SET search_path = ''
 AS $function$
 BEGIN
     -- Admins may manage member profiles through the existing admin workflow.
-    IF public.is_admin() THEN
+    IF auth.uid() IS NOT NULL AND public.is_admin() THEN
         RETURN NEW;
     END IF;
 
