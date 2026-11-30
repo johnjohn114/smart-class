@@ -288,7 +288,7 @@ $five_trigger_acl$;
 
 -- Apply the new protected-profile fix only after the existing fixture has
 -- created the real growth functions, profiles, and competition triggers.
-\\ir ../../migrations/202611300001_fix_profile_growth_protection.sql
+\ir ../../migrations/202611300001_fix_profile_growth_protection.sql
 
 CREATE TRIGGER ci_protect_profile_fields
 BEFORE UPDATE ON public.profiles
@@ -296,7 +296,7 @@ FOR EACH ROW EXECUTE FUNCTION public.protect_profile_fields();
 
 -- Run API-role and trigger behavior assertions against the actual protection
 -- function. The test uses a temporary table and rolls its changes back.
-\\ir ../profile_growth_protection.sql
+\ir ../profile_growth_protection.sql
 
 -- The registration reward trigger must still be able to update protected
 -- growth fields through its postgres-owned SECURITY DEFINER call chain.
