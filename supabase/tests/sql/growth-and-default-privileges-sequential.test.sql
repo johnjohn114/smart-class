@@ -8,6 +8,7 @@
 CREATE SCHEMA IF NOT EXISTS storage;
 CREATE TABLE auth.users(id uuid PRIMARY KEY, email text);
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS member_no integer;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 CREATE TABLE public.member_no_counter(id boolean PRIMARY KEY DEFAULT true, next_no integer NOT NULL);
 INSERT INTO public.member_no_counter(id,next_no) VALUES(true,100);
 CREATE TABLE public.visitor_accounts(id uuid PRIMARY KEY);
@@ -283,4 +284,43 @@ BEGIN
 END
 $five_trigger_acl$;
 
-\echo 'PASS: both hardening migrations applied sequentially; ACLs, defaults, overload denial, and five trigger behaviors verified'
+
+
+-- Apply the new protected-profile fix only after the existing fixture has
+-- created the real growth functions, profiles, and competition triggers.
+\\ir ../../migrations/202611300001_fix_profile_growth_protection.sql
+
+CREATE TRIGGER ci_protect_profile_fields
+BEFORE UPDATE ON public.profiles
+FOR EACH ROW EXECUTE FUNCTION public.protect_profile_fields();
+
+-- Run API-role and trigger behavior assertions against the actual protection
+-- function. The test uses a temporary table and rolls its changes back.
+\\ir ../profile_growth_protection.sql
+
+-- The registration reward trigger must still be able to update protected
+-- growth fields through its postgres-owned SECURITY DEFINER call chain.
+INSERT INTO public.competitions(
+  id, registration_deadline, registration_capacity, registration_approval, published
+)
+VALUES(
+  '00000000-0000-4000-8000-000000000070',
+  now() + interval '1 day', NULL, false, true
+);
+INSERT INTO public.competition_registrations(id, competition_id, user_id, status)
+VALUES(
+  '00000000-0000-4000-8000-000000000071',
+  '00000000-0000-4000-8000-000000000070',
+  '00000000-0000-4000-8000-000000000050',
+  'active'
+);
+DO $protected_registration_reward$
+BEGIN
+  IF (SELECT growth_points FROM public.profiles
+      WHERE id='00000000-0000-4000-8000-000000000050') <> 60 THEN
+    RAISE EXCEPTION 'FAIL: registration reward did not update protected growth_points after the new migration';
+  END IF;
+END
+$protected_registration_reward$;
+
+\echo 'PASS: all three hardening migrations and profile protection applied sequentially; ACLs, defaults, overload denial, and five trigger behaviors verified'
