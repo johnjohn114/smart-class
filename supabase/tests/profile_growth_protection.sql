@@ -12,15 +12,20 @@ BEGIN
     RAISE EXCEPTION 'service_role must retain award_growth_points execution';
   END IF;
 
-  IF has_function_privilege('anon',
-       'public.refresh_growth_level(uuid)', 'EXECUTE')
-     OR has_function_privilege('authenticated',
-       'public.refresh_growth_level(uuid)', 'EXECUTE') THEN
+  IF has_function_privilege('anon', 'public.refresh_growth_level(uuid)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.refresh_growth_level(uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'member-facing roles must not execute refresh_growth_level';
   END IF;
-  IF NOT has_function_privilege('service_role',
-       'public.refresh_growth_level(uuid)', 'EXECUTE') THEN
+  IF NOT has_function_privilege('service_role', 'public.refresh_growth_level(uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'service_role must retain refresh_growth_level execution';
+  END IF;
+
+  IF has_function_privilege('anon', 'public.check_growth_achievements(uuid)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.check_growth_achievements(uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'member-facing roles must not pass arbitrary user ids to check_growth_achievements';
+  END IF;
+  IF NOT has_function_privilege('service_role', 'public.check_growth_achievements(uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'service_role must retain check_growth_achievements execution';
   END IF;
 
   IF has_function_privilege('anon', 'public.growth_registration_reward()', 'EXECUTE')
