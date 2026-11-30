@@ -1,6 +1,6 @@
 -- Fix protected profile fields blocking trusted growth-point rewards.
--- Internal SECURITY DEFINER routines owned by postgres may update only the
--- server-managed growth fields; ordinary member sessions remain blocked.
+-- Database-owned SECURITY DEFINER routines may update server-managed growth
+-- fields after their own authorization checks; member JWT sessions may not.
 CREATE OR REPLACE FUNCTION public.protect_profile_fields()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -22,9 +22,9 @@ BEGIN
         RAISE EXCEPTION 'You are not allowed to modify protected profile fields.';
     END IF;
 
-    -- Growth points/level are writable only from trusted database-owned
-    -- SECURITY DEFINER routines (currently the registration reward flow).
-    -- The caller's auth.uid() is retained, but current_user is the definer.
+    -- Growth points/level are writable only by trusted database-owned
+    -- SECURITY DEFINER routines. The invoking member's auth.uid() remains
+    -- available to those routines for their own per-user/admin checks.
     IF (NEW.growth_points IS DISTINCT FROM OLD.growth_points
         OR NEW.growth_level IS DISTINCT FROM OLD.growth_level)
        AND current_user <> 'postgres'
@@ -36,9 +36,8 @@ BEGIN
 END;
 $function$;
 
--- These routines are internal implementation details. They are invoked by
--- database-owned trigger/function code, not directly through the public API.
--- Keep service_role access for trusted server-side maintenance workflows.
+-- Internal growth routines must not be directly callable through PostgREST.
+-- Their existing trigger/function callers execute as the postgres owner.
 REVOKE EXECUTE ON FUNCTION public.award_growth_points(uuid, integer, text, text, text, text, uuid)
     FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.award_growth_points(uuid, integer, text, text, text, text, uuid)
@@ -48,3 +47,11 @@ REVOKE EXECUTE ON FUNCTION public.refresh_growth_level(uuid)
     FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.refresh_growth_level(uuid)
     TO service_role;
+
+-- Trigger functions are invoked by their table triggers, not as public RPCs.
+REVOKE EXECUTE ON FUNCTION public.growth_registration_reward()
+    FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.growth_result_reward()
+    FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.check_competition_registration_rules()
+    FROM PUBLIC, anon, authenticated;
