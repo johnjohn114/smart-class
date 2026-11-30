@@ -48,6 +48,13 @@ REVOKE EXECUTE ON FUNCTION public.refresh_growth_level(uuid)
 GRANT EXECUTE ON FUNCTION public.refresh_growth_level(uuid)
     TO service_role;
 
+-- This function accepts an arbitrary user id and is intended only for
+-- internal calls (for example, record_growth_activity after auth.uid()).
+REVOKE EXECUTE ON FUNCTION public.check_growth_achievements(uuid)
+    FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.check_growth_achievements(uuid)
+    TO service_role;
+
 -- Trigger functions are invoked by their table triggers, not as public RPCs.
 REVOKE EXECUTE ON FUNCTION public.growth_registration_reward()
     FROM PUBLIC, anon, authenticated;
