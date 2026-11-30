@@ -63,7 +63,7 @@ VALUES
   ('11111111-1111-4111-8111-111111111111', 'member', 'TEST-001',
    now(), 10, 'newbie', 'before');
 
-GRANT UPDATE ON TABLE pg_temp.profile_growth_guard_test TO authenticated, anon;
+GRANT SELECT, UPDATE ON TABLE pg_temp.profile_growth_guard_test TO authenticated, anon;
 
 -- A normal authenticated member cannot change growth fields or identity fields,
 -- but can still update an ordinary profile field.
