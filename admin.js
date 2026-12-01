@@ -1243,7 +1243,7 @@ function maintenanceSyncScopeOptions() {
   const wrapper = $('maintenanceScopeOptions');
   if (wrapper) wrapper.hidden = global;
   wrapper?.querySelectorAll('[data-maintenance-scope]').forEach(input => {
-    input.disabled = global || maintenanceEditingScheduleLocked;
+    input.disabled = !maintenanceBackendReady || global || maintenanceEditingScheduleLocked;
     if (global) input.checked = false;
   });
 }
@@ -1263,6 +1263,7 @@ function maintenanceClearForm() {
     input.disabled = false;
     input.checked = false;
   });
+  maintenanceSetBackendState(maintenanceBackendReady);
   maintenanceSyncScopeOptions();
 
   if ($('maintenanceFormTitle')) $('maintenanceFormTitle').textContent = '新增維護草稿';
@@ -1270,6 +1271,7 @@ function maintenanceClearForm() {
 }
 
 function maintenanceEditEvent(eventId) {
+  if (!maintenanceBackendReady) return;
   const event = maintenanceEventsCache.find(item => String(item.id) === String(eventId));
   if (!event) return;
 
@@ -1301,6 +1303,10 @@ function maintenanceEditEvent(eventId) {
 }
 
 async function saveMaintenanceEvent() {
+  if (!maintenanceBackendReady) {
+    msg('maintenanceMsg', '維護後端尚未確認可用，請先重新整理。');
+    return;
+  }
   const button = $('saveMaintenanceEvent');
   const eventId = $('maintenanceEventId')?.value.trim() || '';
   const title = $('maintenanceTitle')?.value.trim() || '';
@@ -1372,6 +1378,10 @@ async function saveMaintenanceEvent() {
 }
 
 async function maintenanceRunAction(eventId, action) {
+  if (!maintenanceBackendReady) {
+    msg('maintenanceMsg', '維護後端尚未確認可用，請先重新整理。');
+    return;
+  }
   const event = maintenanceEventsCache.find(item => String(item.id) === String(eventId));
   if (!event) return;
 
