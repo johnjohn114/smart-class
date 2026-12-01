@@ -121,6 +121,7 @@
     <div>
       <h2>🛠️ 維護管理</h2>
       <p class="sub">建立維護草稿、安排維護、取消排程，並查看維護紀錄。所有寫入操作仍由伺服器驗證管理員權限。</p>
+      <p id="maintenanceBackendStatus" class="sub" role="status" aria-live="polite">維護後端尚未驗證；此功能會在確認後端可用後才開放操作。</p>
     </div>
     <button class="btn secondary" id="refreshMaintenanceEvents" type="button">🔄 重新整理</button>
   </div>
@@ -183,7 +184,7 @@
   <div id="maintenancePagination" class="competitionActions" style="justify-content:center;align-items:center;gap:12px;margin-top:16px" aria-label="維護事件分頁"></div>
 </div>
 </section></main></div><script src="config.js"></script>
-<script src="admin.js?v=26.12.1-pagination1"></script><script src="admin-app-releases.js"></script>
+<script src="admin.js?v=26.12.1-readiness1"></script><script src="admin-app-releases.js"></script>
 <script>
 (function(){
   function bindAdminTabs(){
