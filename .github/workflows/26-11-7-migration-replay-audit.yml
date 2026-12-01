@@ -130,3 +130,82 @@ jobs:
             echo ""
             echo "**Result: PASS — all repository SQL migration files replayed successfully** in a disposable PostgreSQL 17 database."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  replay-legacy-bootstrap-script:
+    name: Test legacy schema bootstrap on disposable PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: bootstrap_audit
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bootstrap_audit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Bootstrap Supabase platform primitives
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bootstrap_audit
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN BYPASSRLS;
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (
+            id uuid PRIMARY KEY,
+            created_at timestamptz NOT NULL DEFAULT now()
+          );
+          CREATE FUNCTION auth.uid()
+          RETURNS uuid LANGUAGE sql STABLE
+          AS $$
+            SELECT NULLIF(
+              COALESCE(
+                NULLIF(current_setting('request.jwt.claims', true), '')::jsonb->>'sub',
+                NULLIF(current_setting('request.jwt.claim.sub', true), '')
+              ), ''
+            )::uuid
+          $$;
+          GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+          GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role;
+          SQL
+      - name: Run historical bootstrap script in isolation
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bootstrap_audit
+        shell: bash
+        run: |
+          set -uo pipefail
+          log_file="$(mktemp)"
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema_upgrade_rerunnable.sql >"$log_file" 2>&1; then
+            cat "$log_file"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "select to_regclass('public.profiles') as profiles, to_regclass('public.competition_registrations') as competition_registrations;"
+            {
+              echo "## Historical bootstrap script audit"
+              echo ""
+              echo "**PASS:** `schema_upgrade_rerunnable.sql` completed in disposable PostgreSQL 17."
+              echo "This is a historical one-shot/bootstrap script, not an ordered migration history. It still requires catalog comparison and data-preserving baseline design before production use."
+            } >> "$GITHUB_STEP_SUMMARY"
+            rm -f "$log_file"
+          else
+            cat "$log_file"
+            {
+              echo "## Historical bootstrap script audit"
+              echo ""
+              echo "**BLOCKED:** bootstrap script failed in the disposable PostgreSQL 17 environment."
+              echo ""
+              echo "First failure:"
+              echo '~~~text'
+              cat "$log_file"
+              echo '~~~'
+            } >> "$GITHUB_STEP_SUMMARY"
+            rm -f "$log_file"
+            exit 1
+          fi
