@@ -629,18 +629,8 @@ $lifecycle_matrix$;
 RESET ROLE;
 
 
--- Keyset pagination regression: 205 synthetic draft rows must be returned
--- exactly once across three pages (100 + 100 + 5).
-SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', false);
-SET ROLE authenticated;
-DO $pagination$
-DECLARE
-  first_page jsonb;
-  second_page jsonb;
-  third_page jsonb;
-  cursor_value text;
-  total_rows integer;
-  distinct_rows integer;
+-- Seed fixture rows as the database owner; the RPC itself is exercised as authenticated admin.
+DO $pagination_seed$
 BEGIN
   INSERT INTO private.maintenance_events
     (id,title,message,is_global,status,starts_at,ends_at)
@@ -653,7 +643,20 @@ BEGIN
     pg_catalog.now() + interval '2 days',
     pg_catalog.now() + interval '3 days'
   FROM generate_series(1,205) AS n;
+END
+$pagination_seed$;
 
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', false);
+SET ROLE authenticated;
+DO $pagination$
+DECLARE
+  first_page jsonb;
+  second_page jsonb;
+  third_page jsonb;
+  cursor_value text;
+  total_rows integer;
+  distinct_rows integer;
+BEGIN
   first_page := public.maintenance_admin_list(
     pg_catalog.jsonb_build_object('status','draft','limit',100)
   );
@@ -693,7 +696,7 @@ BEGIN
       (first_page #> '{data,events}') ||
       (second_page #> '{data,events}') ||
       (third_page #> '{data,events}')
-    ) AS item;
+    ) AS rows(item);
   IF total_rows <> 205 OR distinct_rows <> 205 THEN
     RAISE EXCEPTION 'FAIL: keyset pagination duplicated or skipped rows (total %, distinct %)',
       total_rows, distinct_rows;
