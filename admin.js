@@ -1065,12 +1065,14 @@ function maintenanceSetBackendState(ready, message) {
   if (status) status.textContent = message || (maintenanceBackendReady ? '維護後端連線正常。' : '維護後端尚未就緒。');
 }
 
-function maintenanceIsMissingBackend(error) {
-  return /HTTP 404|NOT_FOUND|PGRST202|PGRST205|找不到指定事件/i.test(String(error?.message || error));
+function maintenanceIsMissingBackend(error, includeRpcNotFound = false) {
+  const message = String(error?.message || error);
+  return /HTTP 404|PGRST202|PGRST205|BACKEND_NOT_READY/i.test(message) ||
+    (includeRpcNotFound && /NOT_FOUND|找不到指定事件/i.test(message));
 }
 
-function maintenanceStatusForError(error) {
-  if (maintenanceIsMissingBackend(error)) {
+function maintenanceStatusForError(error, includeRpcNotFound = false) {
+  if (maintenanceIsMissingBackend(error, includeRpcNotFound)) {
     return '維護系統後端尚未完整部署（Edge Function 或資料庫 RPC／資料表缺失）。目前已停用新增、修改與排程操作；完成部署後可重新整理再試。';
   }
   return '目前無法確認維護後端是否可用，已暫停新增、修改與排程操作。請檢查連線或登入狀態，再按「重新整理」重試。';
@@ -1199,7 +1201,7 @@ async function loadMaintenanceEvents(options = {}) {
     renderMaintenancePagination();
   } catch (error) {
     if (requestId !== maintenanceListRequestId) return;
-    const statusMessage = maintenanceStatusForError(error);
+    const statusMessage = maintenanceStatusForError(error, true);
     maintenanceSetBackendState(false, statusMessage);
     host.innerHTML = '<div class="empty">❌ ' + esc(statusMessage) + '</div>';
     if (pager) pager.textContent = '';
