@@ -12,11 +12,9 @@ on:
       - "admin.js"
       - "admin.html"
       - "tests/test_maintenance_feature_gate.py"
-      - "config.js"
-      - "maintenance-client.js"
-      - "admin.js"
-      - "admin.html"
-      - "tests/test_maintenance_feature_gate.py"
+      - "supabase/config.toml"
+      - "tests/test_supabase_api_schema_exposure.py"
+      - "docs/26-11-7-maintenance-release-gates-and-baseline-reconciliation.md"
       - "supabase/functions/**"
       - "supabase/tests/functions/**"
       - "supabase/tests/sql/**"
@@ -24,7 +22,6 @@ on:
       - "scripts/verify_maintenance_sql_draft.py"
       - "supabase/sql/**"
       - "supabase/migrations/**"
-      - "supabase/tests/sql/growth-function-authorization.test.sql"
       - ".github/workflows/maintenance-edge-functions.yml"
   pull_request:
     paths:
@@ -35,6 +32,9 @@ on:
       - "schema_upgrade_rerunnable.sql"
       - "tests/test_schema_upgrade_growth_acl.py"
       - "tests/test_notifications_contract.py"
+      - "tests/test_supabase_api_schema_exposure.py"
+      - "supabase/config.toml"
+      - "docs/26-11-7-maintenance-release-gates-and-baseline-reconciliation.md"
       - "docs/activity-member-stats-release-and-rollback-plan.md"
       - "docs/production-database-baseline-and-migration-reconciliation-2026-11-18.md"
       - "supabase/functions/**"
@@ -42,7 +42,6 @@ on:
       - "supabase/tests/sql/**"
       - "supabase/sql/**"
       - "supabase/migrations/**"
-      - "supabase/tests/sql/growth-function-authorization.test.sql"
       - ".github/workflows/maintenance-edge-functions.yml"
 
 permissions:
@@ -82,11 +81,15 @@ jobs:
 
       - name: Test rerunnable growth RPC ACL closeout
         run: python -m unittest discover -s tests -p 'test_schema_upgrade_growth_acl.py' -v
+
       - name: Test growth reward admin null guard migration
         run: python -m unittest discover -s tests -p 'test_growth_reward_admin_null_guard.py' -v
 
       - name: Test maintenance feature gate
         run: python -m unittest discover -s tests -p 'test_maintenance_feature_gate.py'
+
+      - name: Test Supabase API schema exposure guard
+        run: python -m unittest discover -s tests -p 'test_supabase_api_schema_exposure.py' -v
 
       - name: Run maintenance SQL static guardrails
         run: python scripts/verify_maintenance_sql_draft.py
@@ -260,6 +263,7 @@ jobs:
           psql postgresql://postgres:postgres@localhost:5432/growth_function_authorization_test \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/growth-reward-admin-null-guard.test.sql
+
       - name: Run default privileges and trigger side-effect regression tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
