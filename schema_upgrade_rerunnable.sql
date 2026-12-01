@@ -1135,3 +1135,27 @@ values
 on conflict(code) do nothing;
 
 notify pgrst, 'reload schema';
+
+-- 26.11.7 安全收尾：避免重跑舊版升級腳本時重新開放內部成長 RPC。
+-- 這些函式只供受信任的資料庫流程使用；一般會員不得透過 PostgREST 直接呼叫。
+REVOKE EXECUTE ON FUNCTION public.award_growth_points(uuid, integer, text, text, text, text, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.award_growth_points(uuid, integer, text, text, text, text, uuid)
+  TO service_role;
+
+REVOKE EXECUTE ON FUNCTION public.refresh_growth_level(uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.refresh_growth_level(uuid)
+  TO service_role;
+
+REVOKE EXECUTE ON FUNCTION public.check_growth_achievements(uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.check_growth_achievements(uuid)
+  TO service_role;
+
+REVOKE EXECUTE ON FUNCTION public.growth_registration_reward()
+  FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.growth_result_reward()
+  FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.check_competition_registration_rules()
+  FROM PUBLIC, anon, authenticated;

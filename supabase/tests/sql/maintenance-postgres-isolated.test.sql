@@ -628,4 +628,81 @@ END
 $lifecycle_matrix$;
 RESET ROLE;
 
+
+-- Seed fixture rows as the database owner; the RPC itself is exercised as authenticated admin.
+DO $pagination_seed$
+BEGIN
+  INSERT INTO private.maintenance_events
+    (id,title,message,is_global,status,starts_at,ends_at)
+  SELECT
+    md5('maintenance-pagination-' || n::text)::uuid,
+    'Pagination test ' || n::text,
+    'Synthetic pagination fixture',
+    false,
+    'draft',
+    pg_catalog.now() + interval '2 days',
+    pg_catalog.now() + interval '3 days'
+  FROM generate_series(1,205) AS n;
+END
+$pagination_seed$;
+
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', false);
+SET ROLE authenticated;
+DO $pagination$
+DECLARE
+  first_page jsonb;
+  second_page jsonb;
+  third_page jsonb;
+  cursor_value text;
+  total_rows integer;
+  distinct_rows integer;
+BEGIN
+  first_page := public.maintenance_admin_list(
+    pg_catalog.jsonb_build_object('status','draft','limit',100)
+  );
+  IF pg_catalog.jsonb_array_length(first_page #> '{data,events}') <> 100 THEN
+    RAISE EXCEPTION 'FAIL: first maintenance page should contain 100 rows';
+  END IF;
+  cursor_value := first_page #>> '{data,next_cursor}';
+  IF cursor_value IS NULL OR cursor_value = '' THEN
+    RAISE EXCEPTION 'FAIL: first maintenance page did not return next_cursor';
+  END IF;
+
+  second_page := public.maintenance_admin_list(
+    pg_catalog.jsonb_build_object('status','draft','limit',100,'cursor',cursor_value)
+  );
+  IF pg_catalog.jsonb_array_length(second_page #> '{data,events}') <> 100 THEN
+    RAISE EXCEPTION 'FAIL: second maintenance page should contain 100 rows';
+  END IF;
+  cursor_value := second_page #>> '{data,next_cursor}';
+  IF cursor_value IS NULL OR cursor_value = '' THEN
+    RAISE EXCEPTION 'FAIL: second maintenance page did not return next_cursor';
+  END IF;
+
+  third_page := public.maintenance_admin_list(
+    pg_catalog.jsonb_build_object('status','draft','limit',100,'cursor',cursor_value)
+  );
+  IF pg_catalog.jsonb_array_length(third_page #> '{data,events}') <> 5 THEN
+    RAISE EXCEPTION 'FAIL: third maintenance page should contain the final 5 rows';
+  END IF;
+  IF third_page #> '{data,next_cursor}' IS NOT NULL
+     AND third_page #>> '{data,next_cursor}' <> '' THEN
+    RAISE EXCEPTION 'FAIL: final maintenance page unexpectedly returned next_cursor';
+  END IF;
+
+  SELECT pg_catalog.count(*), pg_catalog.count(DISTINCT item->>'id')
+    INTO total_rows, distinct_rows
+    FROM pg_catalog.jsonb_array_elements(
+      (first_page #> '{data,events}') ||
+      (second_page #> '{data,events}') ||
+      (third_page #> '{data,events}')
+    ) AS rows(item);
+  IF total_rows <> 205 OR distinct_rows <> 205 THEN
+    RAISE EXCEPTION 'FAIL: keyset pagination duplicated or skipped rows (total %, distinct %)',
+      total_rows, distinct_rows;
+  END IF;
+END
+$pagination$;
+RESET ROLE;
+
 \echo 'PASS: isolated PostgreSQL maintenance RPC/RLS integration checks'
