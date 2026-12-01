@@ -254,6 +254,12 @@ jobs:
           psql postgresql://postgres:postgres@localhost:5432/growth_function_authorization_test \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/growth-function-authorization.test.sql
+          psql postgresql://postgres:postgres@localhost:5432/growth_function_authorization_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261202000100_growth_reward_admin_null_guard.sql
+          psql postgresql://postgres:postgres@localhost:5432/growth_function_authorization_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/growth-reward-admin-null-guard.test.sql
       - name: Run default privileges and trigger side-effect regression tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
