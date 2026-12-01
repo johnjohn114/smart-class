@@ -1322,7 +1322,7 @@ async function saveMaintenanceEvent() {
     );
     msg('maintenanceMsg', eventId ? '✅ 維護事件已更新。' : '✅ 維護草稿已建立；確認時間與範圍後，可在事件清單安排維護。');
     maintenanceClearForm();
-    await loadMaintenanceEvents();
+    await loadMaintenanceEvents({ reset: true });
   } catch (error) {
     msg('maintenanceMsg', '❌ ' + error.message);
   } finally {
