@@ -82,6 +82,8 @@ jobs:
 
       - name: Test rerunnable growth RPC ACL closeout
         run: python -m unittest discover -s tests -p 'test_schema_upgrade_growth_acl.py' -v
+      - name: Test growth reward admin null guard migration
+        run: python -m unittest discover -s tests -p 'test_growth_reward_admin_null_guard.py' -v
 
       - name: Test maintenance feature gate
         run: python -m unittest discover -s tests -p 'test_maintenance_feature_gate.py'
