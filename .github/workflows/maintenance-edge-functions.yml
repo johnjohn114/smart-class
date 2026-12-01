@@ -30,6 +30,10 @@ on:
     paths:
       - "app.js"
       - "my.html"
+      - "admin.js"
+      - "admin.html"
+      - "schema_upgrade_rerunnable.sql"
+      - "tests/test_schema_upgrade_growth_acl.py"
       - "tests/test_notifications_contract.py"
       - "docs/activity-member-stats-release-and-rollback-plan.md"
       - "docs/production-database-baseline-and-migration-reconciliation-2026-11-18.md"
@@ -75,6 +79,9 @@ jobs:
 
       - name: Run maintenance validation tests
         run: deno test --allow-env=MAINTENANCE_ALLOWED_ORIGINS supabase/tests/functions/maintenance-validation.test.ts
+
+      - name: Test rerunnable growth RPC ACL closeout
+        run: python -m unittest discover -s tests -p 'test_schema_upgrade_growth_acl.py' -v
 
       - name: Test maintenance feature gate
         run: python -m unittest discover -s tests -p 'test_maintenance_feature_gate.py'
