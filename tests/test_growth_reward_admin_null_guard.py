@@ -2,7 +2,7 @@ from pathlib import Path
 import unittest
 
 
-MIGRATION = Path("supabase/migrations/20261202000100_growth_reward_admin_null_guard.sql")
+MIGRATION = Path("supabase/migrations/20261202003649_growth_reward_admin_null_guard.sql")
 
 
 class GrowthRewardAdminNullGuardTests(unittest.TestCase):
