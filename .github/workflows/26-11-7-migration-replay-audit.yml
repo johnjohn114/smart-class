@@ -96,14 +96,14 @@ jobs:
             # than a reason to fabricate a profiles table in this audit harness.
             if [[ "$migration" == "supabase/migrations/202610310001_app_releases.sql" ]] &&
                grep -Eqi 'relation "public\.profiles" does not exist' "$log_file"; then
-              echo "::warning::BASELINE GAP CONFIRMED: replay stops at the first migration because public.profiles has no checked-in foundational migration."
+              echo "::error::BASELINE GAP CONFIRMED: replay stops at the first migration because public.profiles has no checked-in foundational migration."
               {
                 echo "## Migration replay baseline audit"
                 echo ""
                 echo "**Result: NO-GO — baseline incomplete.**"
                 echo ""
                 echo "The disposable PostgreSQL 17 database was bootstrapped only with Supabase platform primitives (roles, auth schema, auth.users, auth.uid)."
-                echo "Replay stopped at `$migration` because `public.profiles` does not exist and no repository migration creates it."
+                echo "Replay stopped at $migration because public.profiles does not exist and no repository migration creates it."
                 echo ""
                 echo "No production database was contacted or modified. Add/reconcile the foundational schema history before claiming a clean replay."
               } >> "$GITHUB_STEP_SUMMARY"
@@ -115,7 +115,7 @@ jobs:
             {
               echo "## Migration replay audit failed unexpectedly"
               echo ""
-              echo "First failing file: `$migration`"
+              echo "First failing file: $migration"
               echo ""
               echo '~~~text'
               cat "$log_file"
