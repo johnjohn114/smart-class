@@ -1002,6 +1002,7 @@ let maintenancePageCursors = [null];
 let maintenanceCurrentPage = 0;
 let maintenanceNextCursor = null;
 let maintenanceListRequestId = 0;
+let maintenanceBackendReady = false;
 
 function maintenanceUuid() {
   if (window.crypto?.randomUUID) return window.crypto.randomUUID();
@@ -1042,6 +1043,37 @@ async function maintenanceAdminRequest(path, options = {}) {
     );
   }
   return payload.data;
+}
+
+function maintenanceSetBackendState(ready, message) {
+  maintenanceBackendReady = ready === true;
+  const controls = [
+    'maintenanceStatusFilter', 'maintenanceTitle', 'maintenanceMessage',
+    'maintenanceGlobal', 'maintenanceStartsAt', 'maintenanceEndsAt',
+    'maintenanceInternalNote', 'maintenanceReason'
+  ];
+  controls.forEach(id => {
+    const control = $(id);
+    if (control) control.disabled = !maintenanceBackendReady;
+  });
+  document.querySelectorAll('[data-maintenance-scope]').forEach(control => {
+    control.disabled = !maintenanceBackendReady;
+  });
+  const save = $('saveMaintenanceEvent');
+  if (save) save.disabled = !maintenanceBackendReady;
+  const status = $('maintenanceBackendStatus');
+  if (status) status.textContent = message || (maintenanceBackendReady ? '維護後端連線正常。' : '維護後端尚未就緒。');
+}
+
+function maintenanceIsMissingBackend(error) {
+  return /HTTP 404|NOT_FOUND|PGRST202|PGRST205|找不到指定事件/i.test(String(error?.message || error));
+}
+
+function maintenanceStatusForError(error) {
+  if (maintenanceIsMissingBackend(error)) {
+    return '維護系統後端尚未完整部署（Edge Function 或資料庫 RPC／資料表缺失）。目前已停用新增、修改與排程操作；完成部署後可重新整理再試。';
+  }
+  return '目前無法確認維護後端是否可用，已暫停新增、修改與排程操作。請檢查連線或登入狀態，再按「重新整理」重試。';
 }
 
 function maintenanceStatusLabel(status) {
@@ -1139,6 +1171,7 @@ async function loadMaintenanceEvents(options = {}) {
 
   const requestId = ++maintenanceListRequestId;
   const pager = $('maintenancePagination');
+  maintenanceSetBackendState(false, '正在確認維護後端是否已部署…');
   host.innerHTML = '<div class="loading">正在讀取維護紀錄…</div>';
   if (pager) pager.textContent = '';
 
@@ -1161,11 +1194,14 @@ async function loadMaintenanceEvents(options = {}) {
         ? data.next_cursor
         : null;
 
+    maintenanceSetBackendState(true, '維護後端連線正常，可以使用管理功能。');
     renderMaintenanceEvents();
     renderMaintenancePagination();
   } catch (error) {
     if (requestId !== maintenanceListRequestId) return;
-    host.innerHTML = '<div class="empty">❌ 載入維護紀錄失敗：' + esc(error.message) + '</div>';
+    const statusMessage = maintenanceStatusForError(error);
+    maintenanceSetBackendState(false, statusMessage);
+    host.innerHTML = '<div class="empty">❌ ' + esc(statusMessage) + '</div>';
     if (pager) pager.textContent = '';
   }
 }
@@ -1324,9 +1360,12 @@ async function saveMaintenanceEvent() {
     maintenanceClearForm();
     await loadMaintenanceEvents({ reset: true });
   } catch (error) {
+    if (maintenanceIsMissingBackend(error)) {
+      maintenanceSetBackendState(false, maintenanceStatusForError(error));
+    }
     msg('maintenanceMsg', '❌ ' + error.message);
   } finally {
-    if (button) button.disabled = false;
+    if (button) button.disabled = !maintenanceBackendReady;
   }
 }
 
@@ -1358,6 +1397,9 @@ async function maintenanceRunAction(eventId, action) {
     msg('maintenanceMsg', '✅ 已完成：' + (labels[action] || action));
     await loadMaintenanceEvents({ reset: true });
   } catch (error) {
+    if (maintenanceIsMissingBackend(error)) {
+      maintenanceSetBackendState(false, maintenanceStatusForError(error));
+    }
     msg('maintenanceMsg', '❌ ' + error.message);
   }
 }
@@ -1367,6 +1409,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const maintenanceTabButton = document.querySelector('[data-tab="maintenanceTab"]');
   if (maintenanceEnabled) maintenanceTabButton?.removeAttribute('hidden');
   if (!maintenanceEnabled) return;
+
+  maintenanceSetBackendState(false, '尚未驗證維護後端；請先按「重新整理」確認服務狀態。');
 
   $('refreshMaintenanceEvents')?.addEventListener('click', () => loadMaintenanceEvents({ reset: true }));
   $('maintenanceStatusFilter')?.addEventListener('change', () => loadMaintenanceEvents({ reset: true }));
