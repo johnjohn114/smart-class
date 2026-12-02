@@ -65,20 +65,18 @@ BEGIN
  THEN RAISE EXCEPTION 'public leaderboard exposes a private/internal or per-member absence column'; END IF;
 END $$;
 SET ROLE anon;
-DO $
+DO $$
 DECLARE n integer; a integer; total integer;
         has_fallback boolean; has_uuid boolean;
 BEGIN
  SELECT count(*),sum(attended_count),sum(activity_points),bool_or(nickname='會員'),
-        bool_or(nickname ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-SELECT 'activity_member_stats and public leaderboard integration tests passed' AS result;
-)
+        bool_or(nickname ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
  INTO n,a,total,has_fallback,has_uuid
  FROM public.activity_public_leaderboard;
  IF (n,a,total,has_fallback) IS DISTINCT FROM (2,3,28,true)
  THEN RAISE EXCEPTION 'public leaderboard output/fallback mismatch: %, %, %, %',
    n,a,total,has_fallback; END IF;
  IF has_uuid THEN RAISE EXCEPTION 'public leaderboard exposed an account UUID as nickname'; END IF;
-END $;
+END $$;
 RESET ROLE;
 SELECT 'activity_member_stats and public leaderboard integration tests passed' AS result;
