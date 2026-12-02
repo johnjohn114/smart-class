@@ -47,6 +47,12 @@ Repository 的 `supabase/config.toml` 現在明確只列出 `public` 和 `graphq
 
 目前缺少正式 schema-only dump，因此步驟 1 尚未完成；後續 baseline 不能安全地由模型猜造。
 
+## 公開活動排行榜的資料最小化
+
+公開活動排行榜只提供三個欄位：暱稱、出席場次、活動積分。每位會員的遲到次數與未到次數不再對外公開；會員本人仍可在登入後透過受 RLS 保護的 `activity_member_stats` 查看自己的完整統計。
+
+前端只呼叫 `activity_public_leaderboard`。不再回退讀取舊的 `activity_member_stats` 公開端點；若新 view 尚未部署、API schema cache 尚未更新或權限設定錯誤，頁面會顯示可重試的錯誤訊息，而不是靜默呈現空排行榜。
+
 ## Security Advisor 既存項目
 
 下列項目不是 maintenance migration 本身已證實的漏洞，必須按物件逐一審核，不能一律撤銷權限：
