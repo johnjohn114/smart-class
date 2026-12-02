@@ -1,10 +1,10 @@
 -- Run after the anon SECURITY DEFINER ACL migration in a disposable database.
 DO $assert$
 BEGIN
-  IF has_function_privilege('anon','public.admin_acl_fixture()','EXECUTE') THEN
+  IF has_function_privilege('anon','public.admin_test_fixture()','EXECUTE') THEN
     RAISE EXCEPTION 'anon still has execute on admin SECURITY DEFINER RPC';
   END IF;
-  IF NOT has_function_privilege('authenticated','public.admin_acl_fixture()','EXECUTE') THEN
+  IF NOT has_function_privilege('authenticated','public.admin_test_fixture()','EXECUTE') THEN
     RAISE EXCEPTION 'authenticated admin RPC grant was not preserved';
   END IF;
   IF has_function_privilege('anon','public.complete_growth_task(text)','EXECUTE') THEN
