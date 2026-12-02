@@ -12,17 +12,15 @@ REVOKE ALL PRIVILEGES ON TABLE public.activity_member_stats
 GRANT SELECT ON TABLE public.activity_member_stats
   TO authenticated, service_role;
 
--- Public page uses this five-column projection. It intentionally excludes user_id
--- and internal point breakdowns; blank nicknames are normalized to "會員".
-CREATE OR REPLACE VIEW public.activity_public_leaderboard
+-- Public page uses a minimal three-column projection. It intentionally excludes
+-- account identifiers, internal point breakdowns, and per-member absence details.
+CREATE VIEW public.activity_public_leaderboard
 WITH (security_barrier = true, security_invoker = false) AS
 SELECT
   max(COALESCE(NULLIF(btrim(p.nickname), ''), '會員')) AS nickname,
   count(*) FILTER (
     WHERE a.status = ANY (ARRAY['checked_in'::text, 'late'::text])
   )::integer AS attended_count,
-  count(*) FILTER (WHERE a.status = 'late'::text)::integer AS late_count,
-  count(*) FILTER (WHERE a.status = 'no_show'::text)::integer AS no_show_count,
   (
     COALESCE(sum(a.points_awarded), 0::bigint)
     + COALESCE(sum(a.completion_points_awarded), 0::bigint)
@@ -37,6 +35,6 @@ GRANT SELECT ON TABLE public.activity_public_leaderboard
   TO anon, authenticated, service_role;
 
 COMMENT ON VIEW public.activity_public_leaderboard IS
-  'Intentionally public leaderboard projection; contains only nickname and displayed activity aggregates, not account identifiers. Missing or blank nicknames are shown as 會員.';
+  'Intentionally public minimal leaderboard projection; contains nickname, attended_count, and activity_points only. It excludes account identifiers, internal point breakdowns, and per-member late/no-show counts. Missing or blank nicknames are shown as 會員.';
 
 COMMIT;
