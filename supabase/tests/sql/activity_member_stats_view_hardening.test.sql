@@ -50,33 +50,35 @@ BEGIN
 END $$;
 RESET ROLE;
 -- Public leaderboard contract: anonymous access is intentional, but only the
--- five presentation fields are exposed; no account UUID or private totals.
+-- three minimal presentation fields are exposed; no account UUID, absence counts,
+-- or private point breakdowns.
 DO $$
 BEGIN
  IF NOT has_table_privilege('anon','public.activity_public_leaderboard','SELECT')
  THEN RAISE EXCEPTION 'anonymous leaderboard SELECT missing'; END IF;
  IF (SELECT count(*) FROM information_schema.columns
-     WHERE table_schema='public' AND table_name='activity_public_leaderboard')<>5
- THEN RAISE EXCEPTION 'public leaderboard must expose exactly five columns'; END IF;
+     WHERE table_schema='public' AND table_name='activity_public_leaderboard')<>3
+ THEN RAISE EXCEPTION 'public leaderboard must expose exactly three columns'; END IF;
  IF EXISTS (SELECT 1 FROM information_schema.columns
             WHERE table_schema='public' AND table_name='activity_public_leaderboard'
-              AND column_name IN ('user_id','checkin_points','completion_points'))
- THEN RAISE EXCEPTION 'public leaderboard exposes a private/internal column'; END IF;
+              AND column_name IN ('user_id','checkin_points','completion_points','late_count','no_show_count'))
+ THEN RAISE EXCEPTION 'public leaderboard exposes a private/internal or per-member absence column'; END IF;
 END $$;
 SET ROLE anon;
-DO $$
-DECLARE n integer; a integer; l integer; ns integer; total integer;
+DO $
+DECLARE n integer; a integer; total integer;
         has_fallback boolean; has_uuid boolean;
 BEGIN
- SELECT count(*),sum(attended_count),sum(late_count),sum(no_show_count),
-        sum(activity_points),bool_or(nickname='會員'),
-        bool_or(nickname ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
- INTO n,a,l,ns,total,has_fallback,has_uuid
+ SELECT count(*),sum(attended_count),sum(activity_points),bool_or(nickname='會員'),
+        bool_or(nickname ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+SELECT 'activity_member_stats and public leaderboard integration tests passed' AS result;
+)
+ INTO n,a,total,has_fallback,has_uuid
  FROM public.activity_public_leaderboard;
- IF (n,a,l,ns,total,has_fallback) IS DISTINCT FROM (2,3,1,1,28,true)
- THEN RAISE EXCEPTION 'public leaderboard output/fallback mismatch: %, %, %, %, %, %',
-   n,a,l,ns,total,has_fallback; END IF;
+ IF (n,a,total,has_fallback) IS DISTINCT FROM (2,3,28,true)
+ THEN RAISE EXCEPTION 'public leaderboard output/fallback mismatch: %, %, %, %',
+   n,a,total,has_fallback; END IF;
  IF has_uuid THEN RAISE EXCEPTION 'public leaderboard exposed an account UUID as nickname'; END IF;
-END $$;
+END $;
 RESET ROLE;
 SELECT 'activity_member_stats and public leaderboard integration tests passed' AS result;
