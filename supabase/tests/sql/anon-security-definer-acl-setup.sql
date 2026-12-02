@@ -7,9 +7,9 @@ BEGIN
 END
 $roles$;
 
-CREATE OR REPLACE FUNCTION public.admin_acl_fixture()
+CREATE OR REPLACE FUNCTION public.admin_test_fixture()
 RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS 'SELECT true';
-GRANT EXECUTE ON FUNCTION public.admin_acl_fixture() TO PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_test_fixture() TO PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.complete_growth_task(p_task_code text)
 RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS 'SELECT true';
