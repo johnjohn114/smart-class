@@ -48,10 +48,20 @@ BEGIN
 
   -- Trigger functions are invoked by table triggers and need no direct EXECUTE
   -- privilege for anon, authenticated, or service_role.
-  IF has_function_privilege('anon','public.ensure_visitor_profile()','EXECUTE')
-     OR has_function_privilege('authenticated','public.ensure_visitor_profile()','EXECUTE')
-     OR has_function_privilege('service_role','public.ensure_visitor_profile()','EXECUTE') THEN
-    RAISE EXCEPTION 'trigger-only function still has direct API execution';
-  END IF;
+  FOREACH fn_signature IN ARRAY ARRAY[
+    'public.ensure_visitor_profile()',
+    'public.growth_registration_reward()',
+    'public.growth_result_reward()',
+    'public.check_competition_registration_rules()',
+    'public.protect_profile_fields()',
+    'public.assign_member_no_and_nickname()',
+    'public.set_competition_publish_time()'
+  ] LOOP
+    IF has_function_privilege('anon',fn_signature,'EXECUTE')
+       OR has_function_privilege('authenticated',fn_signature,'EXECUTE')
+       OR has_function_privilege('service_role',fn_signature,'EXECUTE') THEN
+      RAISE EXCEPTION 'trigger-only function still has direct API execution: %', fn_signature;
+    END IF;
+  END LOOP;
 END
 $assert$;
