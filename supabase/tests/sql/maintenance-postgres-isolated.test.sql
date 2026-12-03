@@ -52,11 +52,11 @@ BEGIN
     RAISE EXCEPTION 'FAIL: anon cannot execute the public status RPC';
   END IF;
 END
-$;
+$$;
 
 -- The maintenance schema deliberately does not grant service_role access:
 -- maintenance RPCs execute as the authenticated caller under RLS.
-DO $
+DO $$
 DECLARE
   table_name text;
 BEGIN
@@ -80,7 +80,7 @@ BEGIN
     END IF;
   END LOOP;
 END
-$;
+$$;
 
 -- Anonymous caller can read the public status function, but no maintenance is active yet.
 SET ROLE anon;
@@ -230,12 +230,12 @@ BEGIN
     NULL;
   END;
 END
-$;
+$$;
 RESET ROLE;
 
 -- Verify the append-only triggers themselves, using the table owner so this
 -- test does not pass merely because authenticated lacks DELETE/TRUNCATE grants.
-DO $
+DO $$
 DECLARE
   trigger_blocked boolean := false;
 BEGIN
@@ -258,7 +258,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL: audit TRUNCATE was not blocked by AUDIT_IMMUTABLE trigger';
   END IF;
 END
-$;
+$$;
 
 -- A conflicting scheduled event must fail atomically: no second event,
 -- audit row, or idempotency row may remain.
