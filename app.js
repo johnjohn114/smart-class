@@ -728,10 +728,35 @@ async function loadMyActivityBadges(){
   box.innerHTML=badges.map(b=>{const u=um.get(b.id);return '<article class="notice"><div class="date">'+esc(b.icon||'🏅')+' '+(u?'已解鎖':'未解鎖')+'</div><h3>'+esc(b.title)+'</h3><p>'+esc(b.description||'')+' · 條件 '+esc(b.requirement_value)+'</p>'+(u?'<small>解鎖：'+esc(new Date(u.unlocked_at).toLocaleString('zh-TW'))+'</small>':'')+'</article>'}).join('')||'<div class="empty">目前沒有活動徽章。</div>';
 }
 async function loadMyActivityHistory(){
-  const box=$('myActivityHistory'); if(!box||!visitorToken())return; const uid=(await getCurrentUser())?.id;if(!uid)return;
-  const r=await fetch(SUPABASE_URL+'/rest/v1/activity_member_stats?user_id=eq.'+encodeURIComponent(uid)+'&select=*',{headers:auth()}); const s=(r.ok?(await r.json()):[])[0];
-  const ar=await fetch(SUPABASE_URL+'/rest/v1/competition_attendance?select=status,checked_in_at,points_awarded,completion_points_awarded,competitions(name,category,event_date)&user_id=eq.'+encodeURIComponent(uid)+'&order=created_at.desc&limit=100',{headers:auth()}); const rows=ar.ok?await ar.json():[];
-  box.innerHTML='<article class="notice"><h3>📊 活動總覽</h3><p>參加 <b>'+Number(s?.attended_count||0)+'</b> 場 · 遲到 '+Number(s?.late_count||0)+' 次 · 未到 '+Number(s?.no_show_count||0)+' 次 · 活動積分 <b>'+Number(s?.activity_points||0)+'</b></p></article>'+(rows.length?rows.map(x=>'<article class="notice"><div class="date">'+esc(x.competitions?.event_date||'')+' · '+esc(x.status==='checked_in'?'🟢 準時':x.status==='late'?'🟡 遲到':x.status==='no_show'?'🔴 未到':'⚪ 取消')+'</div><h3>'+esc(x.competitions?.name||'活動')+'</h3><p>簽到 '+Number(x.points_awarded||0)+' 點 · 完成 '+Number(x.completion_points_awarded||0)+' 點</p></article>').join(''):'<div class="empty">尚無活動履歷。</div>');
+  const box=$('myActivityHistory');
+  if(!box||!visitorToken())return;
+  const uid=(await getCurrentUser())?.id;
+  if(!uid){box.innerHTML='<div class="empty">無法確認登入會員，請重新登入後再試。</div>';return;}
+  try{
+    const [statsResponse,attendanceResponse]=await Promise.all([
+      fetch(SUPABASE_URL+'/rest/v1/activity_member_stats?user_id=eq.'+encodeURIComponent(uid)+'&select=attended_count,late_count,no_show_count,activity_points',{headers:auth()}),
+      fetch(SUPABASE_URL+'/rest/v1/competition_attendance?select=status,checked_in_at,points_awarded,completion_points_awarded,competitions(name,category,event_date)&user_id=eq.'+encodeURIComponent(uid)+'&order=created_at.desc&limit=100',{headers:auth()})
+    ]);
+    if(!statsResponse.ok){
+      const detail=await statsResponse.text().catch(()=> '');
+      throw new Error('活動統計讀取失敗（HTTP '+statsResponse.status+'）'+(detail?'：'+detail.slice(0,160):''));
+    }
+    const statsRows=await statsResponse.json();
+    const s=Array.isArray(statsRows)?statsRows[0]:null;
+    let rows=[];
+    let attendanceWarning='';
+    if(attendanceResponse.ok){
+      const data=await attendanceResponse.json();
+      rows=Array.isArray(data)?data:[];
+    }else{
+      console.warn('個人活動紀錄讀取失敗',attendanceResponse.status,await attendanceResponse.text().catch(()=> ''));
+      attendanceWarning='<div class="empty">活動總覽已載入，但個別簽到紀錄暫時無法讀取。</div>';
+    }
+    box.innerHTML='<article class="notice"><h3>📊 活動總覽</h3><p>參加 <b>'+Number(s?.attended_count||0)+'</b> 場 · 遲到 '+Number(s?.late_count||0)+' 次 · 未到 '+Number(s?.no_show_count||0)+' 次 · 活動積分 <b>'+Number(s?.activity_points||0)+'</b></p></article>'+attendanceWarning+(rows.length?rows.map(x=>'<article class="notice"><div class="date">'+esc(x.competitions?.event_date||'')+' · '+esc(x.status==='checked_in'?'🟢 準時':x.status==='late'?'🟡 遲到':x.status==='no_show'?'🔴 未到':'⚪ 取消')+'</div><h3>'+esc(x.competitions?.name||'活動')+'</h3><p>簽到 '+Number(x.points_awarded||0)+' 點 · 完成 '+Number(x.completion_points_awarded||0)+' 點</p></article>').join(''):'<div class="empty">尚無活動履歷。</div>');
+  }catch(e){
+    console.error('個人活動履歷載入失敗：',e);
+    box.innerHTML='<div class="empty">無法載入活動履歷：'+esc(e?.message||'請稍後再試')+'</div>';
+  }
 }
 async function loadActivityLeaderboard(){
   const box=$('activityLeaderboardList'),summary=$('activityLeaderboardSummary');
