@@ -64,7 +64,7 @@ BEGIN
         'set_competition_publish_time'
       ])
   LOOP
-    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, anon, authenticated', fn.oid::regprocedure);
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, anon, authenticated, service_role', fn.oid::regprocedure);
   END LOOP;
 END
 $migration$;
