@@ -4,6 +4,7 @@
 -- The auth.uid() and public.is_admin() functions below are test stubs only.
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE service_role NOLOGIN;
 CREATE ROLE authenticator NOINHERIT LOGIN PASSWORD 'authenticator';
 GRANT anon, authenticated TO authenticator;
 
@@ -50,6 +51,34 @@ BEGIN
   IF NOT has_function_privilege('anon', 'public.maintenance_status_public(jsonb)', 'EXECUTE') THEN
     RAISE EXCEPTION 'FAIL: anon cannot execute the public status RPC';
   END IF;
+END
+$$;
+
+-- The maintenance schema deliberately does not grant service_role access:
+-- maintenance RPCs execute as the authenticated caller under RLS.
+DO $$
+DECLARE
+  table_name text;
+BEGIN
+  IF has_schema_privilege('service_role', 'private', 'USAGE') THEN
+    RAISE EXCEPTION 'FAIL: service_role unexpectedly has private schema USAGE';
+  END IF;
+  FOREACH table_name IN ARRAY ARRAY[
+    'maintenance_scopes',
+    'maintenance_events',
+    'maintenance_event_private_notes',
+    'maintenance_event_scopes',
+    'maintenance_audit_logs',
+    'maintenance_idempotency'
+  ] LOOP
+    IF has_table_privilege('service_role', format('private.%I', table_name), 'SELECT')
+       OR has_table_privilege('service_role', format('private.%I', table_name), 'INSERT')
+       OR has_table_privilege('service_role', format('private.%I', table_name), 'UPDATE')
+       OR has_table_privilege('service_role', format('private.%I', table_name), 'DELETE')
+       OR has_table_privilege('service_role', format('private.%I', table_name), 'TRUNCATE') THEN
+      RAISE EXCEPTION 'FAIL: service_role unexpectedly has privileges on private.%', table_name;
+    END IF;
+  END LOOP;
 END
 $$;
 
@@ -203,6 +232,33 @@ BEGIN
 END
 $$;
 RESET ROLE;
+
+-- Verify the append-only triggers themselves, using the table owner so this
+-- test does not pass merely because authenticated lacks DELETE/TRUNCATE grants.
+DO $$
+DECLARE
+  trigger_blocked boolean := false;
+BEGIN
+  BEGIN
+    DELETE FROM private.maintenance_audit_logs;
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    trigger_blocked := SQLERRM = 'AUDIT_IMMUTABLE';
+  END;
+  IF NOT trigger_blocked THEN
+    RAISE EXCEPTION 'FAIL: audit DELETE was not blocked by AUDIT_IMMUTABLE trigger';
+  END IF;
+
+  trigger_blocked := false;
+  BEGIN
+    TRUNCATE TABLE private.maintenance_audit_logs;
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    trigger_blocked := SQLERRM = 'AUDIT_IMMUTABLE';
+  END;
+  IF NOT trigger_blocked THEN
+    RAISE EXCEPTION 'FAIL: audit TRUNCATE was not blocked by AUDIT_IMMUTABLE trigger';
+  END IF;
+END
+$$;
 
 -- A conflicting scheduled event must fail atomically: no second event,
 -- audit row, or idempotency row may remain.
