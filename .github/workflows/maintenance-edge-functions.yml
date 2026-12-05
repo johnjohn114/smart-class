@@ -12,11 +12,9 @@ on:
       - "admin.js"
       - "admin.html"
       - "tests/test_maintenance_feature_gate.py"
-      - "config.js"
-      - "maintenance-client.js"
-      - "admin.js"
-      - "admin.html"
-      - "tests/test_maintenance_feature_gate.py"
+      - "supabase/config.toml"
+      - "tests/test_supabase_api_schema_exposure.py"
+      - "docs/26-11-7-maintenance-release-gates-and-baseline-reconciliation.md"
       - "supabase/functions/**"
       - "supabase/tests/functions/**"
       - "supabase/tests/sql/**"
@@ -24,7 +22,6 @@ on:
       - "scripts/verify_maintenance_sql_draft.py"
       - "supabase/sql/**"
       - "supabase/migrations/**"
-      - "supabase/tests/sql/growth-function-authorization.test.sql"
       - ".github/workflows/maintenance-edge-functions.yml"
   pull_request:
     paths:
@@ -35,6 +32,9 @@ on:
       - "schema_upgrade_rerunnable.sql"
       - "tests/test_schema_upgrade_growth_acl.py"
       - "tests/test_notifications_contract.py"
+      - "tests/test_supabase_api_schema_exposure.py"
+      - "supabase/config.toml"
+      - "docs/26-11-7-maintenance-release-gates-and-baseline-reconciliation.md"
       - "docs/activity-member-stats-release-and-rollback-plan.md"
       - "docs/production-database-baseline-and-migration-reconciliation-2026-11-18.md"
       - "supabase/functions/**"
@@ -42,7 +42,6 @@ on:
       - "supabase/tests/sql/**"
       - "supabase/sql/**"
       - "supabase/migrations/**"
-      - "supabase/tests/sql/growth-function-authorization.test.sql"
       - ".github/workflows/maintenance-edge-functions.yml"
 
 permissions:
@@ -82,11 +81,15 @@ jobs:
 
       - name: Test rerunnable growth RPC ACL closeout
         run: python -m unittest discover -s tests -p 'test_schema_upgrade_growth_acl.py' -v
+
       - name: Test growth reward admin null guard migration
         run: python -m unittest discover -s tests -p 'test_growth_reward_admin_null_guard.py' -v
 
       - name: Test maintenance feature gate
         run: python -m unittest discover -s tests -p 'test_maintenance_feature_gate.py'
+
+      - name: Test Supabase API schema exposure guard
+        run: python -m unittest discover -s tests -p 'test_supabase_api_schema_exposure.py' -v
 
       - name: Run maintenance SQL static guardrails
         run: python scripts/verify_maintenance_sql_draft.py
@@ -260,6 +263,7 @@ jobs:
           psql postgresql://postgres:postgres@localhost:5432/growth_function_authorization_test \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/growth-reward-admin-null-guard.test.sql
+
       - name: Run default privileges and trigger side-effect regression tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
@@ -285,8 +289,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE activity_member_stats_test"
           TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/activity_member_stats_test
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/activity_member_stats_view_hardening_setup.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/candidate_sql/activity_member_stats_view_hardening.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/candidate_sql/activity_public_leaderboard_view.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261202124500_harden_activity_stats_and_public_leaderboard.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/activity_member_stats_view_hardening.test.sql
 
       - name: Start PostgREST after database roles are provisioned
@@ -315,3 +318,39 @@ jobs:
           POSTGREST_URL: http://localhost:3000
           TEST_JWT_SECRET: maintenance-ci-only-secret-key-at-least-32-bytes-long
         run: python supabase/tests/sql/test_postgrest_jwt_rls_concurrency.py
+
+  anon-security-definer-acl:
+    name: Anonymous SECURITY DEFINER ACL regression
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: anon_acl_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d anon_acl_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up minimal role and RPC fixtures
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/anon_acl_test
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/anon-security-definer-acl-setup.sql
+
+      - name: Apply anonymous RPC ACL migration
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/anon_acl_test
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261202113400_harden_anon_security_definer_rpc_acl.sql
+
+      - name: Verify public, authenticated, and trigger-only function grants
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/anon_acl_test
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/anon-security-definer-acl.test.sql
