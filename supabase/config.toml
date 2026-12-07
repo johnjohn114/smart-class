@@ -1,3 +1,9 @@
+# Keep the PostgREST/Data API surface explicit. The maintenance schema is deliberately
+# private and must never be added here.
+[api]
+enabled = true
+schemas = ["public", "graphql_public"]
+
 # Maintenance Edge Functions configuration.
 # Public status is intentionally gateway-public; the function validates an optional
 # user token itself and never treats an invalid token as an admin session.
