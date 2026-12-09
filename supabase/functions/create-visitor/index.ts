@@ -1,59 +1,228 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://johnjohn114.github.io",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Max-Age": "86400",
-  "Vary": "Origin",
 };
 
-function json(body: unknown, status=200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {...corsHeaders, "Content-Type": "application/json; charset=utf-8"},
-  });
-}
-
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, {status:200, headers:corsHeaders});
-  if (req.method !== "POST") return json({error:"Method Not Allowed"},405);
+  if (req.method === "OPTIONS") {
+    return new Response("ok", {
+      status: 200,
+      headers: corsHeaders,
+    });
+  }
 
   try {
-    const url=Deno.env.get("SUPABASE_URL");
-    const anon=Deno.env.get("SUPABASE_ANON_KEY");
-    const service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if(!url||!anon||!service) return json({error:"Edge Function 缺少必要環境變數。"},500);
+    if (req.method !== "POST") {
+      return new Response(
+        JSON.stringify({ error: "Method not allowed" }),
+        {
+          status: 405,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+          },
+        },
+      );
+    }
 
-    const auth=req.headers.get("Authorization")||"";
-    if(!auth) return json({error:"未登入"},401);
-    const callerClient=createClient(url,anon,{global:{headers:{Authorization:auth}}});
-    const {data:{user:caller},error:callerError}=await callerClient.auth.getUser();
-    if(callerError||!caller) return json({error:"登入狀態無效，請重新登入。"},401);
+    const authHeader = req.headers.get("Authorization");
 
-    const admin=createClient(url,service);
-    const {data:profile,error:profileError}=await admin.from("profiles").select("role").eq("id",caller.id).maybeSingle();
-    if(profileError) return json({error:profileError.message},500);
-    if(profile?.role!=="admin") return json({error:"沒有管理員權限"},403);
+    if (!authHeader) {
+      return new Response(
+        JSON.stringify({ error: "未登入管理員帳號" }),
+        {
+          status: 401,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+          },
+        },
+      );
+    }
 
-    const body=await req.json();
-    const email=String(body.email||"").trim().toLowerCase();
-    const password=String(body.password||"");
-    if(!email) return json({error:"請輸入訪客 Email"},400);
-    if(password.length<8) return json({error:"統一密碼至少 8 碼"},400);
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      {
+        global: {
+          headers: {
+            Authorization: authHeader,
+          },
+        },
+      },
+    );
 
-    const {data,error}=await admin.auth.admin.createUser({
-      email,password,email_confirm:true
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      return new Response(
+        JSON.stringify({ error: "管理員登入驗證失敗" }),
+        {
+          status: 401,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+          },
+        },
+      );
+    }
+
+    const { data: profile, error: profileError } =
+      await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+
+    if (
+      profileError ||
+      !profile ||
+      profile.role !== "admin"
+    ) {
+      return new Response(
+        JSON.stringify({
+          error: "只有管理員可以建立訪客帳號",
+        }),
+        {
+          status: 403,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+          },
+        },
+      );
+    }
+
+    const body = await req.json();
+
+    const email = String(body.email || "").trim();
+    const name = String(body.name || "").trim();
+    const password = String(body.password || "").trim();
+
+    if (!email || !password) {
+      return new Response(
+        JSON.stringify({
+          error: "Email 和密碼不能為空",
+        }),
+        {
+          status: 400,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+          },
+        },
+      );
+    }
+
+    if (password.length < 8) {
+      return new Response(
+        JSON.stringify({
+          error: "密碼至少需要 8 個字元",
+        }),
+        {
+          status: 400,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+          },
+        },
+      );
+    }
+
+    const serviceRoleKey =
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
+    if (!serviceRoleKey) {
+      throw new Error(
+        "找不到 SUPABASE_SERVICE_ROLE_KEY",
+      );
+    }
+
+    const adminClient = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      serviceRoleKey,
+    );
+
+    const { data: newUser, error: createError } =
+      await adminClient.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          role: "visitor",
+          name,
+        },
+      });
+
+    if (createError) {
+      throw new Error(
+        `建立 Auth 使用者失敗：${createError.message}`,
+      );
+    }
+
+    const { error: visitorError } =
+  await adminClient
+    .from("visitor_accounts")
+    .insert({
+      id: newUser.user.id,
+      email,
+      name,
+      active: true,
+      is_active: true,
     });
-    if(error) return json({error:error.message},400);
 
-    const {error:profileInsert}=await admin.from("profiles").upsert({id:data.user.id,role:"visitor"});
-    if(profileInsert){await admin.auth.admin.deleteUser(data.user.id);return json({error:"建立訪客身份失敗："+profileInsert.message},400);}
-    const {error:visitorInsert}=await admin.from("visitor_accounts").insert({id:data.user.id,email,active:true});
-    if(visitorInsert){await admin.auth.admin.deleteUser(data.user.id);return json({error:"建立訪客資料失敗："+visitorInsert.message},400);}
-    return json({ok:true,id:data.user.id});
-  } catch(e) {
-    console.error(e);
-    return json({error:e instanceof Error?e.message:String(e)},400);
+    if (visitorError) {
+      await adminClient.auth.admin.deleteUser(
+        newUser.user.id,
+      );
+
+      throw new Error(
+        `建立訪客資料失敗：${visitorError.message}`,
+      );
+    }
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        user_id: newUser.user.id,
+        message: "訪客帳號建立成功",
+      }),
+      {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "application/json",
+        },
+      },
+    );
+  } catch (error) {
+    console.error(
+      "create-visitor error:",
+      error,
+    );
+
+    return new Response(
+      JSON.stringify({
+        error:
+          error instanceof Error
+            ? error.message
+            : String(error),
+      }),
+      {
+        status: 500,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "application/json",
+        },
+      },
+    );
   }
 });
