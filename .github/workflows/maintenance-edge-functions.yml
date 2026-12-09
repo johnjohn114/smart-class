@@ -74,9 +74,9 @@ jobs:
 
       - name: Type-check visitor Edge Functions
         run: |
-          deno check \\
-            supabase/functions/manage-visitors/index.ts \\
-            supabase/functions/create-visitor/index.ts \\
+          deno check \
+            supabase/functions/manage-visitors/index.ts \
+            supabase/functions/create-visitor/index.ts \
             supabase/functions/set-visitor-password/index.ts
 
       - name: Type-check maintenance Edge Functions and tests
