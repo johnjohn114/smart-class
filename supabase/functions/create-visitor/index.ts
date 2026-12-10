@@ -105,7 +105,7 @@ Deno.serve(async (req) => {
 
     const email = String(body.email || "").trim();
     const name = String(body.name || "").trim();
-    const password = String(body.password || "").trim();
+    const password = String(body.password || "");
 
     if (!email || !password) {
       return new Response(
