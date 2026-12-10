@@ -102,7 +102,7 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
-    const password = String(body.password || "").trim();
+    const password = String(body.password || "");
 
     if (password.length < 8) {
       return new Response(
