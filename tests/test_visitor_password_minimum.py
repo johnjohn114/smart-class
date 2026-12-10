@@ -24,6 +24,15 @@ class VisitorPasswordMinimumTests(unittest.TestCase):
                 self.assertNotIn("password.length < 6", source)
                 self.assertNotIn("密碼至少需要 6 個字元", source)
 
+    def test_password_input_is_not_trimmed(self):
+        for function in ("create-visitor", "set-visitor-password"):
+            with self.subTest(function=function):
+                source = (
+                    ROOT / "supabase" / "functions" / function / "index.ts"
+                ).read_text(encoding="utf-8")
+                self.assertIn('const password = String(body.password || "");', source)
+                self.assertNotIn('String(body.password || "").trim()', source)
+
 
 if __name__ == "__main__":
     unittest.main()
