@@ -1,0 +1,49 @@
+"""Regression checks for visitor account activation and access gates."""
+
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class VisitorAccountActivationTests(unittest.TestCase):
+    def test_login_and_session_restore_fail_closed_on_inactive_or_unknown_state(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn("async function getVisitorAccountActive(userId)", source)
+        self.assertIn("rows[0].active===true&&rows[0].is_active===true", source)
+        self.assertIn("if(active!==true)", source)
+        self.assertIn("clearVisitorSession();", source)
+        self.assertIn("await getVisitorAccountActive(user.id)", source)
+
+    def test_admin_ui_exposes_activation_toggle_and_uses_both_flags(self):
+        source = (ROOT / "admin.js").read_text(encoding="utf-8")
+        self.assertIn("data-vstatus", source)
+        self.assertIn("setVisitorStatus(", source)
+        self.assertIn("set-visitor-status", source)
+        self.assertIn("v.active===true&&v.is_active===true", source)
+        self.assertIn("is_active=eq.true", source)
+
+    def test_status_edge_function_requires_admin_and_validates_target(self):
+        source = (
+            ROOT / "supabase" / "functions" / "set-visitor-status" / "index.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn('callerProfile?.role !== "admin"', source)
+        self.assertIn('targetProfile?.role !== "visitor"', source)
+        self.assertIn('ban_duration: active ? "none" : "876000h"', source)
+        self.assertIn(".update({ active, is_active: active })", source)
+        self.assertIn("visitor_accounts", source)
+
+    def test_migration_installs_restrictive_active_account_gates(self):
+        migration = (
+            ROOT / "supabase" / "migrations"
+            / "202612120001_visitor_account_disable_enable.sql"
+        ).read_text(encoding="utf-8")
+        self.assertIn("CHECK (active = is_active)", migration)
+        self.assertIn("SECURITY DEFINER", migration)
+        self.assertIn("RESTRICTIVE FOR ALL TO authenticated", migration)
+        self.assertIn("public.is_visitor_account_active()", migration)
+        self.assertIn("ON public.profiles", migration)
+
+
+if __name__ == "__main__":
+    unittest.main()
