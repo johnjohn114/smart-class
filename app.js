@@ -747,9 +747,9 @@ async function loadMyProfile(){
   const u=await getCurrentUser(); if(!u) return;
   const r=await fetch(SUPABASE_URL+'/rest/v1/profiles?id=eq.'+encodeURIComponent(u.id)+'&select=id,nickname,member_no,role,created_at',{headers:auth()});
   const a=r.ok?await r.json():[]; const p=a[0]; if(!p)return;
-  const vr=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?id=eq.'+encodeURIComponent(u.id)+'&select=active',{headers:auth()});
+  const vr=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?id=eq.'+encodeURIComponent(u.id)+'&select=active,is_active',{headers:auth()});
   const va=vr.ok?(await vr.json())[0]:null;
-  if($('myAccountStatus'))$('myAccountStatus').textContent=va?.active===false?'⚪ 已停用':'🟢 啟用中';
+  if($('myAccountStatus'))$('myAccountStatus').textContent=va?.active===true&&va?.is_active===true?'🟢 啟用中':va?'⚪ 已停用':'無法確認狀態';
   if($('myMemberNo'))$('myMemberNo').textContent=p.member_no!=null?String(p.member_no).padStart(3,'0'):'—';
   if($('myEmail'))$('myEmail').textContent=u.email||'—';
   if($('myCreatedAt'))$('myCreatedAt').textContent=p.created_at?new Date(p.created_at).toLocaleDateString('zh-TW'):'—';
