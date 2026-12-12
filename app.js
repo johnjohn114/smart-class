@@ -4,6 +4,21 @@ const $=id=>document.getElementById(id);
 function configured(){return typeof SUPABASE_URL!=='undefined'&&typeof SUPABASE_ANON_KEY!=='undefined'&&SUPABASE_URL&&SUPABASE_ANON_KEY&&!String(SUPABASE_URL).includes('你的')&&!String(SUPABASE_URL).includes('請填入')&&!String(SUPABASE_ANON_KEY).includes('你的');}
 function auth(){const t=localStorage.getItem('visitor_access_token');const h={apikey:SUPABASE_ANON_KEY,'Content-Type':'application/json'};if(t)h.Authorization='Bearer '+t;return h;}
 function visitorToken(){return localStorage.getItem('visitor_access_token');}
+function clearVisitorSession(){
+  localStorage.removeItem('visitor_access_token');
+  localStorage.removeItem('visitor_refresh_token');
+}
+async function getVisitorAccountActive(userId){
+  if(!userId||!configured())return null;
+  try{
+    const url=SUPABASE_URL+'/rest/v1/visitor_accounts?select=active,is_active&id=eq.'+encodeURIComponent(userId)+'&limit=1';
+    const r=await fetch(url,{headers:auth()});
+    if(!r.ok)return null;
+    const rows=await r.json();
+    if(!Array.isArray(rows)||rows.length!==1)return false;
+    return rows[0].active===true&&rows[0].is_active===true;
+  }catch(e){return null}
+}
 async function refreshVisitorSession(){
   const rt=localStorage.getItem('visitor_refresh_token');
   if(!rt||!configured())return false;
@@ -18,13 +33,48 @@ async function refreshVisitorSession(){
 }
 async function ensureVisitorSession(){
   if(!visitorToken())return false;
-  const u=await getCurrentUser();
-  if(u)return true;
-  const refreshed=await refreshVisitorSession();
-  if(!refreshed){visitorLogout();return false;}
-  return !!(await getCurrentUser());
+  let user=await getCurrentUser();
+  if(!user){
+    const refreshed=await refreshVisitorSession();
+    if(!refreshed){clearVisitorSession();return false;}
+    user=await getCurrentUser();
+  }
+  if(!user?.id){clearVisitorSession();return false;}
+  const active=await getVisitorAccountActive(user.id);
+  if(active!==true){
+    clearVisitorSession();
+    show('visitorLoginError',active===false?'此訪客帳號目前已停用，請聯絡管理員。':'目前無法確認訪客帳號狀態，請稍後重新登入。');
+    return false;
+  }
+  return true;
 }
-async function visitorLogin(){if(!configured()){show('visitorLoginError','尚未設定 Supabase。');return}const email=$('visitorEmail').value.trim(),password=$('visitorPassword').value;if(!email||!password){show('visitorLoginError','請輸入 Email 與密碼。');return}show('visitorLoginError','登入中…');$('visitorLoginButton')?.setAttribute('disabled','disabled');try{const r=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY},body:JSON.stringify({email,password})});const d=await r.json().catch(()=>({}));if(!r.ok||!d.access_token){show('visitorLoginError',d.error_description||d.msg||'登入失敗，請確認帳號密碼。');return}localStorage.setItem('visitor_access_token',d.access_token);if(d.refresh_token)localStorage.setItem('visitor_refresh_token',d.refresh_token);requestNativePushToken();$('visitorGate')?.classList.add('hidden');$('visitorLogout')?.classList.remove('hidden');await loadSite();await loadMyTickets()}catch(e){console.error(e);show('visitorLoginError','無法連線到 Supabase。')}finally{$('visitorLoginButton')?.removeAttribute('disabled')}}
+async function visitorLogin(){
+  if(!configured()){show('visitorLoginError','尚未設定 Supabase。');return}
+  const email=$('visitorEmail').value.trim(),password=$('visitorPassword').value;
+  if(!email||!password){show('visitorLoginError','請輸入 Email 與密碼。');return}
+  show('visitorLoginError','登入中…');
+  $('visitorLoginButton')?.setAttribute('disabled','disabled');
+  try{
+    const r=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{
+      method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY},
+      body:JSON.stringify({email,password})
+    });
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.access_token){show('visitorLoginError',d.error_description||d.msg||'登入失敗，請確認帳號密碼。');return}
+    localStorage.setItem('visitor_access_token',d.access_token);
+    if(d.refresh_token)localStorage.setItem('visitor_refresh_token',d.refresh_token);
+    const user=await getCurrentUser();
+    if(!user?.id){clearVisitorSession();show('visitorLoginError','登入成功，但目前無法確認訪客帳號狀態，請稍後再試。');return}
+    const active=await getVisitorAccountActive(user.id);
+    if(active!==true){clearVisitorSession();show('visitorLoginError',active===false?'此訪客帳號目前已停用，請聯絡管理員。':'目前無法確認訪客帳號狀態，請稍後再試。');return}
+    requestNativePushToken();
+    $('visitorGate')?.classList.add('hidden');
+    $('visitorLogout')?.classList.remove('hidden');
+    await loadSite();
+    await loadMyTickets();
+  }catch(e){console.error(e);clearVisitorSession();show('visitorLoginError','無法連線或確認訪客帳號狀態，請稍後再試。')}
+  finally{$('visitorLoginButton')?.removeAttribute('disabled')}
+}
 function setPushRegistrationStatus(message, state) {
   const el = $('myPushRegistrationStatus');
   if (el) { el.textContent = message; el.dataset.state = state || 'info'; }
@@ -54,7 +104,7 @@ function requestNativePushToken() {
     else setPushRegistrationStatus('目前不是 Android App 環境，無法取得推播識別碼。', 'error');
   } catch (e) { console.warn(e); setPushRegistrationStatus('❌ 無法啟動推播註冊流程。', 'error'); }
 }
-function visitorLogout(){localStorage.removeItem('visitor_access_token');localStorage.removeItem('visitor_refresh_token');location.href='index.html';}
+function visitorLogout(){clearVisitorSession();location.href='index.html';}
 function bindMobileNav(){
   document.querySelectorAll('.mobileNavToggle').forEach(btn=>{
     btn.addEventListener('click',()=>{
