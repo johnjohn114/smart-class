@@ -77,7 +77,9 @@ jobs:
           deno check \
             supabase/functions/manage-visitors/index.ts \
             supabase/functions/create-visitor/index.ts \
-            supabase/functions/set-visitor-password/index.ts
+            supabase/functions/set-visitor-password/index.ts \
+            supabase/functions/reset-visitor-password/index.ts \
+            supabase/functions/delete-visitor/index.ts
 
       - name: Type-check maintenance Edge Functions and tests
         run: |
