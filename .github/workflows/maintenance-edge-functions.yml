@@ -59,7 +59,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Check browser JavaScript syntax
-        run: node --check app.js
+        run: |
+          node --check app.js
+          node --check admin.js
 
       - name: Run notification page contract tests
         run: python -m unittest discover -s tests -p 'test_notifications_contract.py' -v
@@ -72,12 +74,16 @@ jobs:
       - name: Test visitor password minimum policy
         run: python -m unittest discover -s tests -p 'test_visitor_password_minimum.py' -v
 
+      - name: Test visitor account activation safeguards
+        run: python -m unittest discover -s tests -p 'test_visitor_account_activation.py' -v
+
       - name: Type-check visitor Edge Functions
         run: |
           deno check \
             supabase/functions/manage-visitors/index.ts \
             supabase/functions/create-visitor/index.ts \
-            supabase/functions/set-visitor-password/index.ts
+            supabase/functions/set-visitor-password/index.ts \
+            supabase/functions/set-visitor-status/index.ts
 
       - name: Type-check maintenance Edge Functions and tests
         run: |
