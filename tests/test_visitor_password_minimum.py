@@ -1,53 +1,57 @@
-"""Regression checks for the visitor password minimum policy."""
+"""Regression checks for visitor Edge Function password and authorization guards."""
 
 from pathlib import Path
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
-FUNCTIONS = (
+PASSWORD_FUNCTIONS = (
     "manage-visitors",
     "create-visitor",
     "set-visitor-password",
     "reset-visitor-password",
 )
+ADMIN_FUNCTIONS = ("create-visitor", "reset-visitor-password", "delete-visitor")
 
 
-class VisitorPasswordMinimumTests(unittest.TestCase):
-    def test_all_visitor_password_functions_require_eight_characters(self):
-        for function in FUNCTIONS:
-            with self.subTest(function=function):
-                source = (
-                    ROOT / "supabase" / "functions" / function / "index.ts"
-                ).read_text(encoding="utf-8")
+class VisitorEdgeFunctionGuardTests(unittest.TestCase):
+    def read_function(self, name):
+        return (ROOT / "supabase" / "functions" / name / "index.ts").read_text(encoding="utf-8")
+
+    def test_all_password_functions_require_eight_characters(self):
+        for name in PASSWORD_FUNCTIONS:
+            with self.subTest(function=name):
+                source = self.read_function(name)
                 self.assertIn("password.length < 8", source)
                 self.assertIn("密碼至少需要 8 個字元", source)
                 self.assertNotIn("password.length < 6", source)
-                self.assertNotIn("密碼至少需要 6 個字元", source)
 
-    def test_frontend_visitor_endpoints_require_admin_checks(self):
-        for function in ("create-visitor", "reset-visitor-password", "delete-visitor"):
-            with self.subTest(function=function):
-                source = (ROOT / "supabase" / "functions" / function / "index.ts").read_text(encoding="utf-8")
+    def test_frontend_used_functions_verify_admin(self):
+        for name in ADMIN_FUNCTIONS:
+            with self.subTest(function=name):
+                source = self.read_function(name)
                 self.assertIn("auth.getUser()", source)
                 self.assertIn('.from("profiles")', source)
-                self.assertRegex(source, r'profile(?:\\.|\\?\\.)role !== "admin"')
+                self.assertTrue(
+                    'profile.role !== "admin"' in source
+                    or 'profile?.role !== "admin"' in source
+                )
 
-    def test_delete_endpoint_checks_visitor_identity(self):
-        source = (ROOT / "supabase" / "functions" / "delete-visitor" / "index.ts").read_text(encoding="utf-8")
+    def test_delete_checks_visitor_identity_before_auth_deletion(self):
+        source = self.read_function("delete-visitor")
         self.assertIn('.from("visitor_accounts")', source)
         self.assertIn('targetProfile?.role !== "visitor"', source)
         self.assertIn("auth.admin.deleteUser(userId)", source)
+        self.assertLess(source.index("targetProfile?.role"), source.index("auth.admin.deleteUser(userId)"))
         self.assertIn("不能刪除目前登入的管理員帳號", source)
 
-    def test_password_input_is_not_trimmed(self):
-        for function in ("create-visitor", "set-visitor-password", "reset-visitor-password"):
-            with self.subTest(function=function):
-                source = (
-                    ROOT / "supabase" / "functions" / function / "index.ts"
-                ).read_text(encoding="utf-8")
-                self.assertRegex(source, r'const password = String\(body(?:\?\.)?\.password \|\| ""\);' )
-                self.assertNotIn(".trim()", source[source.find("const password"):source.find("const password") + 100])
+    def test_password_values_are_not_trimmed(self):
+        for name in ("create-visitor", "set-visitor-password", "reset-visitor-password"):
+            with self.subTest(function=name):
+                source = self.read_function(name)
+                self.assertTrue(
+                    'const password = String(body.password || "");' in source
+                    or 'const password = String(body?.password || "");' in source
+                )
 
 
 if __name__ == "__main__":

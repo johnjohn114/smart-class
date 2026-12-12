@@ -219,7 +219,7 @@ async function setSharedVisitorPassword(){
 }
 async function deleteVisitor(id){
   if(!id)return;
-  if(!confirm('確定要永久刪除這個訪客帳號？此操作無法復原，並可能連帶刪除該帳號的優惠券、登入資料、客服紀錄、訂單、通知及部分活動／成長紀錄。'))return;
+  if(!confirm('確定要刪除這個訪客帳號？這會同時刪除其優惠券、客服紀錄與登入帳號，無法復原。'))return;
   try{await callEdge('delete-visitor',{user_id:id});msg('visitorMsg','✅ 訪客帳號已刪除。');await visitors()}
   catch(e){msg('visitorMsg','❌ '+e.message)}
 }

@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
     if (password.length < 8) return json({ error: "密碼至少需要 8 個字元。" }, 400);
 
     const { data: visitor, error: visitorError } = await admin
-      .from("visitor_accounts").select("id").ilike("email", email).maybeSingle();
+      .from("visitor_accounts").select("id").eq("email", email).maybeSingle();
     if (visitorError) return json({ error: "無法確認訪客帳號。" }, 500);
     if (!visitor) return json({ error: "找不到訪客帳號。" }, 404);
 
