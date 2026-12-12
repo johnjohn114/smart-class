@@ -278,6 +278,15 @@ jobs:
           psql postgresql://postgres:postgres@localhost:5432/growth_function_authorization_test \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/growth-reward-admin-null-guard.test.sql
+      - name: Run visitor account activation RLS integration test
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE visitor_account_activation_test"
+          psql postgresql://postgres:postgres@localhost:5432/visitor_account_activation_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/visitor-account-activation.test.sql
+
       - name: Run default privileges and trigger side-effect regression tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
