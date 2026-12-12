@@ -25,3 +25,9 @@ verify_jwt = true
 [functions.set-visitor-password]
 # The function validates the caller's bearer token and admin role itself.
 verify_jwt = false
+
+[functions.reset-visitor-password]
+verify_jwt = true
+
+[functions.delete-visitor]
+verify_jwt = true
