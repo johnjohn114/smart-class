@@ -31,7 +31,7 @@ class VisitorPasswordMinimumTests(unittest.TestCase):
                 source = (ROOT / "supabase" / "functions" / function / "index.ts").read_text(encoding="utf-8")
                 self.assertIn("auth.getUser()", source)
                 self.assertIn('.from("profiles")', source)
-                self.assertIn('profile?.role !== "admin"', source)
+                self.assertRegex(source, r'profile(?:\\.|\\?\\.)role !== "admin"')
 
     def test_delete_endpoint_checks_visitor_identity(self):
         source = (ROOT / "supabase" / "functions" / "delete-visitor" / "index.ts").read_text(encoding="utf-8")
