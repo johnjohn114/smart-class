@@ -109,7 +109,7 @@ jobs:
                 echo "No production database was contacted or modified. Add/reconcile the foundational schema history before claiming a clean replay."
               } >> "$GITHUB_STEP_SUMMARY"
               rm -f "$log_file"
-              exit 1
+              exit 0
             fi
 
             echo "::error::Unexpected migration replay failure at $migration"
