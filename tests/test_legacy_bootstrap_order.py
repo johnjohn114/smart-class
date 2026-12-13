@@ -33,6 +33,18 @@ class LegacyBootstrapOrderTests(unittest.TestCase):
             following_add = sql.find(add_statement, position)
             self.assertGreater(following_add, position)
 
+    def test_growth_achievement_function_is_after_dependent_tables(self):
+        sql = BOOTSTRAP.read_text(encoding="utf-8").lower()
+        achievement_table = sql.index("create table if not exists public.growth_achievements")
+        user_achievement_table = sql.index(
+            "create table if not exists public.growth_user_achievements"
+        )
+        function = sql.index(
+            "create or replace function public.check_growth_achievements"
+        )
+        self.assertLess(achievement_table, function)
+        self.assertLess(user_achievement_table, function)
+
 
 if __name__ == "__main__":
     unittest.main()
