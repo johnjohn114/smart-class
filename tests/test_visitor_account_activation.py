@@ -33,6 +33,11 @@ class VisitorAccountActivationTests(unittest.TestCase):
         self.assertIn(".update({ active, is_active: active })", source)
         self.assertIn("visitor_accounts", source)
 
+    def test_profile_status_display_requires_both_activation_flags(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn("select=active,is_active", source)
+        self.assertIn("va?.active===true&&va?.is_active===true", source)
+
     def test_migration_installs_restrictive_active_account_gates(self):
         migration = (
             ROOT / "supabase" / "migrations"
