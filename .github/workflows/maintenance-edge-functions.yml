@@ -416,7 +416,7 @@ jobs:
               continue
             fi
             cat "$log_file"
-            if [[ "$migration" == "supabase/migrations/202610310001_app_releases.sql" ]] && grep -Eqi 'relation "public\\.profiles" does not exist' "$log_file"; then
+            if [[ "$migration" == "supabase/migrations/202610310001_app_releases.sql" ]] && grep -Fqi 'relation "public.profiles" does not exist' "$log_file"; then
               {
                 echo "## Migration replay baseline audit"
                 echo ""
