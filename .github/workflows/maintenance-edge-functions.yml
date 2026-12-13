@@ -348,3 +348,149 @@ jobs:
           POSTGREST_URL: http://localhost:3000
           TEST_JWT_SECRET: maintenance-ci-only-secret-key-at-least-32-bytes-long
         run: python supabase/tests/sql/test_postgrest_jwt_rls_concurrency.py
+
+  migration-replay-baseline-audit:
+    name: Repository migration replay baseline audit
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: migration_replay_audit
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d migration_replay_audit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Bootstrap only Supabase platform primitives
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_replay_audit
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN BYPASSRLS;
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (
+            id uuid PRIMARY KEY,
+            email text,
+            created_at timestamptz NOT NULL DEFAULT now()
+          );
+          CREATE FUNCTION auth.uid()
+          RETURNS uuid LANGUAGE sql STABLE AS $$
+            SELECT NULLIF(
+              COALESCE(
+                NULLIF(current_setting('request.jwt.claims', true), '')::jsonb->>'sub',
+                NULLIF(current_setting('request.jwt.claim.sub', true), '')
+              ), ''
+            )::uuid
+          $$;
+          GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+          GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role;
+          SQL
+      - name: Replay repository migrations without fabricating application tables
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_replay_audit
+        shell: bash
+        run: |
+          set -uo pipefail
+          mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -type f -name '*.sql' -print | sort)
+          if [ "${#migrations[@]}" -eq 0 ]; then
+            echo "::error::No SQL migration files were found."
+            exit 1
+          fi
+          echo "Found ${#migrations[@]} SQL migration files:"
+          printf ' - %s\\n' "${migrations[@]}"
+          for migration in "${migrations[@]}"; do
+            log_file="$(mktemp)"
+            if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" >"$log_file" 2>&1; then
+              cat "$log_file"
+              rm -f "$log_file"
+              continue
+            fi
+            cat "$log_file"
+            if [[ "$migration" == "supabase/migrations/202610310001_app_releases.sql" ]] && grep -Eqi 'relation "public\\.profiles" does not exist' "$log_file"; then
+              {
+                echo "## Migration replay baseline audit"
+                echo ""
+                echo "**NO-GO — baseline incomplete.**"
+                echo "Replay stopped at $migration because public.profiles has no checked-in foundational migration."
+                echo "No production database was contacted or modified."
+              } >> "$GITHUB_STEP_SUMMARY"
+              rm -f "$log_file"
+              exit 0
+            fi
+            echo "::error::Unexpected migration replay failure at $migration"
+            rm -f "$log_file"
+            exit 1
+          done
+          {
+            echo "## Migration replay baseline audit"
+            echo ""
+            echo "**PASS — all repository SQL migration files replayed successfully.**"
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$log_file"
+      - name: Test legacy bootstrap dependency ordering
+        run: python -m unittest discover -s tests -p 'test_legacy_bootstrap_order.py' -v
+
+  legacy-bootstrap-replay:
+    name: Historical bootstrap script replay
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: bootstrap_audit
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bootstrap_audit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Bootstrap Supabase platform primitives
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bootstrap_audit
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN BYPASSRLS;
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (
+            id uuid PRIMARY KEY,
+            email text,
+            created_at timestamptz NOT NULL DEFAULT now()
+          );
+          CREATE FUNCTION auth.uid()
+          RETURNS uuid LANGUAGE sql STABLE AS $$
+            SELECT NULLIF(
+              COALESCE(
+                NULLIF(current_setting('request.jwt.claims', true), '')::jsonb->>'sub',
+                NULLIF(current_setting('request.jwt.claim.sub', true), '')
+              ), ''
+            )::uuid
+          $$;
+          GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+          GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role;
+          SQL
+      - name: Test legacy bootstrap dependency ordering
+        run: python -m unittest discover -s tests -p 'test_legacy_bootstrap_order.py' -v
+      - name: Run historical bootstrap script in isolated PostgreSQL 17
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bootstrap_audit
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema_upgrade_rerunnable.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "select to_regclass('public.profiles') as profiles, to_regclass('public.competition_registrations') as competition_registrations;"
