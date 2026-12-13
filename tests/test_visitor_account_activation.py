@@ -38,6 +38,23 @@ class VisitorAccountActivationTests(unittest.TestCase):
         self.assertIn("select=active,is_active", source)
         self.assertIn("va?.active===true&&va?.is_active===true", source)
 
+    def test_security_definer_member_rpcs_check_active_account(self):
+        source = (
+            ROOT / "supabase" / "migrations"
+            / "202612130001_visitor_secdef_rpc_active_guard.sql"
+        ).read_text(encoding="utf-8")
+        for function in (
+            "checkin_competition", "close_my_support_ticket",
+            "complete_growth_task", "create_cash_order",
+            "join_competition_waitlist", "record_growth_activity",
+            "redeem_growth_reward", "use_growth_coupon",
+            "check_activity_badges", "increment_download_count",
+        ):
+            with self.subTest(function=function):
+                self.assertIn(f"'{function}'", source)
+        self.assertIn("public.is_visitor_account_active()", source)
+        self.assertIn("pg_get_functiondef(target.oid)", source)
+
     def test_migration_installs_restrictive_active_account_gates(self):
         migration = (
             ROOT / "supabase" / "migrations"
