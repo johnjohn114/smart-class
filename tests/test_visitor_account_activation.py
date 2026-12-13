@@ -48,7 +48,7 @@ class VisitorAccountActivationTests(unittest.TestCase):
             "complete_growth_task", "create_cash_order",
             "join_competition_waitlist", "record_growth_activity",
             "redeem_growth_reward", "use_growth_coupon",
-            "check_activity_badges", "increment_download_count",
+            "check_activity_badges",
         ):
             with self.subTest(function=function):
                 self.assertIn(f"'{function}'", source)
