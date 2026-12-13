@@ -1,7 +1,5 @@
 -- Disposable PostgreSQL regression test for the foundational profile migration.
 \set ON_ERROR_STOP on
-BEGIN;
-
 DO $roles$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
@@ -47,7 +45,7 @@ BEGIN
   IF member_row.nickname <> 'member' THEN
     RAISE EXCEPTION 'Expected nickname from email prefix, got %', member_row.nickname;
   END IF;
-  IF NOT public.is_admin() IS FALSE THEN
+  IF public.is_admin() IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'is_admin() must be false without an authenticated admin JWT';
   END IF;
 END
@@ -94,4 +92,3 @@ END
 $admin_check$;
 RESET ROLE;
 
-ROLLBACK;
