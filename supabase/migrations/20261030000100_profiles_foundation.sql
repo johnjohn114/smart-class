@@ -160,7 +160,7 @@ REVOKE ALL ON TABLE public.member_no_counter FROM PUBLIC, anon, authenticated, s
 GRANT ALL ON TABLE public.member_no_counter TO service_role;
 
 REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated, service_role;
 
 REVOKE ALL ON FUNCTION public.assign_member_no_and_nickname() FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.protect_profile_fields() FROM PUBLIC, anon, authenticated, service_role;
