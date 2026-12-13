@@ -37,6 +37,7 @@ on:
       - "admin.html"
       - "schema_upgrade_rerunnable.sql"
       - "tests/test_legacy_bootstrap_order.py"
+      - "tests/test_profiles_foundation_migration.py"
       - "tests/test_schema_upgrade_growth_acl.py"
       - "tests/test_notifications_contract.py"
       - "docs/activity-member-stats-release-and-rollback-plan.md"
@@ -395,6 +396,15 @@ jobs:
           GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
           GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role;
           SQL
+      - name: Test profiles foundation migration in a clean disposable database
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_replay_audit
+        run: |
+          createdb -h localhost -U postgres profiles_foundation_test
+          TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/profiles_foundation_test
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/profiles-foundation.test.sql
+          python -m unittest discover -s tests -p 'test_profiles_foundation_migration.py' -v
+
       - name: Replay repository migrations without fabricating application tables
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_replay_audit
@@ -416,17 +426,6 @@ jobs:
               continue
             fi
             cat "$log_file"
-            if [[ "$migration" == "supabase/migrations/202610310001_app_releases.sql" ]] && grep -Fqi 'relation "public.profiles" does not exist' "$log_file"; then
-              {
-                echo "## Migration replay baseline audit"
-                echo ""
-                echo "**NO-GO — baseline incomplete.**"
-                echo "Replay stopped at $migration because public.profiles has no checked-in foundational migration."
-                echo "No production database was contacted or modified."
-              } >> "$GITHUB_STEP_SUMMARY"
-              rm -f "$log_file"
-              exit 0
-            fi
             echo "::error::Unexpected migration replay failure at $migration"
             rm -f "$log_file"
             exit 1
