@@ -36,7 +36,7 @@ async function dashboard(){
     const today=now.toISOString().slice(0,10);
     const in30=new Date(now.getTime()-30*86400000).toISOString();
     const [members,activeMembers,competitions,publishedCompetitions,products,activeProducts,coupons,supportOpen,notificationsUnread,newsPublished]=await Promise.all([
-      countTable('visitor_accounts'),countTable('visitor_accounts','active=eq.true'),countTable('competitions'),countTable('competitions','published=eq.true'),countTable('products'),countTable('products','active=eq.true'),countTable('coupons'),countTable('support_tickets','status=eq.open'),countTable('notifications','read_at=is.null'),countTable('announcements','published=eq.true')
+      countTable('visitor_accounts'),countTable('visitor_accounts','active=eq.true&is_active=eq.true'),countTable('competitions'),countTable('competitions','published=eq.true'),countTable('products'),countTable('products','active=eq.true'),countTable('coupons'),countTable('support_tickets','status=eq.open'),countTable('notifications','read_at=is.null'),countTable('announcements','published=eq.true')
     ]);
     const card=(icon,label,value,sub,cls='')=>'<div class="dashCard '+cls+'"><div class="dashIcon">'+icon+'</div><div><div class="dashLabel">'+label+'</div><div class="dashValue">'+Number(value).toLocaleString()+'</div><div class="dashSub">'+sub+'</div></div></div>';
     $('dashboardCards').innerHTML=[
@@ -155,9 +155,9 @@ async function visitors(){
   const r=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=*&order=created_at.desc',{headers:auth()});
   const a=r.ok?await r.json():[];
   const pr=await fetch(SUPABASE_URL+'/rest/v1/profiles?select=id,nickname,member_no,role,created_at&role=eq.visitor',{headers:auth()}); const ps=pr.ok?await pr.json():[]; const pm=new Map(ps.map(x=>[x.id,x]));
-  $('visitorList').innerHTML=a.map(v=>{const p=pm.get(v.id)||{};return '<article class="notice"><div class="date">'+(v.active?'🟢 啟用':'⚪ 停用')+' · 會員 '+esc(p.member_no!=null?String(p.member_no).padStart(3,'0'):'—')+'</div><h3>'+esc(p.nickname||v.email)+'</h3><p><b>Email：</b>'+esc(v.email)+'</p><label>暱稱<input data-vnick="'+esc(v.id)+'" value="'+esc(p.nickname||'')+'"></label><button data-vsave="'+esc(v.id)+'">💾 儲存暱稱</button> <button data-vdel="'+esc(v.id)+'">🗑️ 刪除訪客</button></article>'}).join('')||'<div class="empty">目前沒有訪客帳號。</div>';document.querySelectorAll('[data-vdel]').forEach(b=>b.onclick=()=>deleteVisitor(b.dataset.vdel));document.querySelectorAll('[data-vsave]').forEach(b=>b.onclick=()=>saveVisitorNickname(b.dataset.vsave));
+  $('visitorList').innerHTML=a.map(v=>{const p=pm.get(v.id)||{};return '<article class="notice"><div class="date">'+(v.active===true&&v.is_active===true?'🟢 啟用':'⚪ 停用')+' · 會員 '+esc(p.member_no!=null?String(p.member_no).padStart(3,'0'):'—')+'</div><h3>'+esc(p.nickname||v.email)+'</h3><p><b>Email：</b>'+esc(v.email)+'</p><label>暱稱<input data-vnick="'+esc(v.id)+'" value="'+esc(p.nickname||'')+'"></label><button data-vsave="'+esc(v.id)+'">💾 儲存暱稱</button> <button data-vstatus="'+esc(v.id)+'" data-next-active="'+(v.active===true&&v.is_active===true?'false':'true')+'">'+(v.active===true&&v.is_active===true?'⏸️ 停用訪客':'▶️ 啟用訪客')+'</button> <button data-vdel="'+esc(v.id)+'">🗑️ 刪除訪客</button></article>'}).join('')||'<div class="empty">目前沒有訪客帳號。</div>';document.querySelectorAll('[data-vdel]').forEach(b=>b.onclick=()=>deleteVisitor(b.dataset.vdel));document.querySelectorAll('[data-vsave]').forEach(b=>b.onclick=()=>saveVisitorNickname(b.dataset.vsave));document.querySelectorAll('[data-vstatus]').forEach(b=>b.onclick=()=>setVisitorStatus(b.dataset.vstatus,b.dataset.nextActive==='true'));
   const sel=$('couponVisitor');
-  if(sel) sel.innerHTML='<option value="all">全部訪客</option>'+a.filter(v=>v.active).map(v=>'<option value="'+esc(v.id)+'">'+esc(v.email)+'</option>').join('');
+  if(sel) sel.innerHTML='<option value="all">全部訪客</option>'+a.filter(v=>v.active===true&&v.is_active===true).map(v=>'<option value="'+esc(v.id)+'">'+esc(v.email)+'</option>').join('');
 }
 async function callEdge(path,body){
   const r=await fetch(SUPABASE_URL+'/functions/v1/'+path,{method:'POST',headers:auth(),body:JSON.stringify(body)});
@@ -179,6 +179,16 @@ async function createVisitor(){
 }
 
 async function saveVisitorNickname(id){const el=document.querySelector('[data-vnick="'+CSS.escape(id)+'"]');const nickname=el?.value.trim()||'';if(!nickname){alert('請輸入暱稱。');return}const r=await fetch(SUPABASE_URL+'/rest/v1/profiles?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{...auth(),Prefer:'return=minimal'},body:JSON.stringify({nickname})});if(!r.ok){const d=await r.json().catch(()=>({}));alert('儲存暱稱失敗：'+(d.message||d.hint||('HTTP '+r.status)));return}await visitors()}
+async function setVisitorStatus(id,active){
+  if(!id||typeof active!=='boolean')return;
+  const action=active?'啟用':'停用';
+  if(!confirm('確定要'+action+'這個訪客帳號？'+(active?'啟用後，該訪客可重新登入。':'停用後，該訪客將無法存取個人資料與會員功能。')))return;
+  try{
+    await callEdge('set-visitor-status',{user_id:id,active});
+    msg('visitorMsg',active?'✅ 訪客帳號已啟用。':'✅ 訪客帳號已停用。');
+    await visitors();
+  }catch(e){msg('visitorMsg','❌ '+e.message)}
+}
 
 async function createNotifications(rows){
   if(!rows.length)return;
@@ -194,10 +204,10 @@ async function notifications(){
   const ps=pr.ok?await pr.json():[];const pm=new Map(ps.map(x=>[x.id,x]));
   $('adminNotifications').innerHTML=a.map(n=>{const p=pm.get(n.user_id)||{};return '<article class="notice"><div class="date">'+esc(n.type||'一般')+' · '+esc(p.nickname||'會員')+' · '+(p.member_no!=null?'會員 '+esc(String(p.member_no).padStart(3,'0')):'')+' · '+esc(String(n.created_at).slice(0,16).replace('T',' '))+'</div><h3>'+esc(n.title)+'</h3><p>'+esc(n.content).replace(/\n/g,'<br>')+'</p><button data-ndel="'+esc(n.id)+'">🗑️ 刪除</button></article>'}).join('')||'<div class="empty">目前沒有通知紀錄。</div>';
   document.querySelectorAll('[data-ndel]').forEach(b=>b.onclick=()=>deleteNotification(b.dataset.ndel));
-  const vs=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=id,email&active=eq.true',{headers:auth()});const va=vs.ok?await vs.json():[];
+  const vs=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=id,email&active=eq.true&is_active=eq.true',{headers:auth()});const va=vs.ok?await vs.json():[];
   if($('notificationUser'))$('notificationUser').innerHTML='<option value="all">全部會員</option>'+va.map(v=>{const p=pm.get(v.id)||{};return '<option value="'+esc(v.id)+'">會員 '+esc(p.member_no!=null?String(p.member_no).padStart(3,'0'):'—')+'｜'+esc(p.nickname||v.email)+'</option>'}).join('');
 }
-async function createNotification(){const title=$('notificationTitle').value.trim(),content=$('notificationContent').value.trim(),type=$('notificationType').value.trim()||'一般',target=$('notificationUser').value;if(!title||!content){msg('notificationMsg','請填寫標題與內容。');return}try{let rows=[];if(target==='all'){const r=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=id&active=eq.true',{headers:auth()});const a=r.ok?await r.json():[];rows=a.map(v=>({user_id:v.id,title,content,type}));}else rows=[{user_id:target,title,content,type}];if(!rows.length){msg('notificationMsg','目前沒有可發送的會員。');return}const r=await fetch(SUPABASE_URL+'/rest/v1/notifications',{method:'POST',headers:{...auth(),Prefer:'return=minimal'},body:JSON.stringify(rows)});if(!r.ok)throw new Error('HTTP '+r.status);msg('notificationMsg','✅ 通知已發送。');$('notificationTitle').value='';$('notificationContent').value='';await notifications()}catch(e){msg('notificationMsg','❌ '+e.message)}}
+async function createNotification(){const title=$('notificationTitle').value.trim(),content=$('notificationContent').value.trim(),type=$('notificationType').value.trim()||'一般',target=$('notificationUser').value;if(!title||!content){msg('notificationMsg','請填寫標題與內容。');return}try{let rows=[];if(target==='all'){const r=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=id&active=eq.true&is_active=eq.true',{headers:auth()});const a=r.ok?await r.json():[];rows=a.map(v=>({user_id:v.id,title,content,type}));}else rows=[{user_id:target,title,content,type}];if(!rows.length){msg('notificationMsg','目前沒有可發送的會員。');return}const r=await fetch(SUPABASE_URL+'/rest/v1/notifications',{method:'POST',headers:{...auth(),Prefer:'return=minimal'},body:JSON.stringify(rows)});if(!r.ok)throw new Error('HTTP '+r.status);msg('notificationMsg','✅ 通知已發送。');$('notificationTitle').value='';$('notificationContent').value='';await notifications()}catch(e){msg('notificationMsg','❌ '+e.message)}}
 async function deleteNotification(id){if(!confirm('確定刪除這則通知？'))return;const r=await fetch(SUPABASE_URL+'/rest/v1/notifications?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:auth()});if(!r.ok){alert('刪除失敗 HTTP '+r.status);return}await notifications()}
 
 async function setSharedVisitorPassword(){
@@ -205,7 +215,7 @@ async function setSharedVisitorPassword(){
   if(password.length<8){msg('sharedPasswordMsg','統一密碼至少 8 碼。');return}
   try{
     msg('sharedPasswordMsg','正在更新所有訪客密碼…');
-    const vr=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=email&active=eq.true',{headers:auth()});
+    const vr=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=email&active=eq.true&is_active=eq.true',{headers:auth()});
     const visitors=vr.ok?await vr.json():[];
     if(!vr.ok)throw new Error('無法取得訪客清單 HTTP '+vr.status);
     if(!visitors.length){msg('sharedPasswordMsg','目前沒有啟用中的訪客。');return}
@@ -242,7 +252,7 @@ async function createCoupon(){
   try{
     let targets=[];
     if(target==='all'){
-      const vr=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=id&active=eq.true',{headers:auth()});
+      const vr=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=id&active=eq.true&is_active=eq.true',{headers:auth()});
       targets=vr.ok?await vr.json():[];
       if(!targets.length){msg('couponMsg','目前沒有啟用中的訪客。');return}
       const rows=targets.map(v=>({...body,user_id:v.id}));
@@ -598,7 +608,7 @@ async function setCompetitionPublished(id,published){
       msg('competitionMsg','📢 已立即公布！公布時間由資料庫自動設定。');
       if(before?.published!==true){
         try{
-          const vr=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=id&active=eq.true',{headers:auth()});
+          const vr=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=id&active=eq.true&is_active=eq.true',{headers:auth()});
           const targets=vr.ok?await vr.json():[];
           if(targets.length)await createNotifications(targets.map(v=>({user_id:v.id,type:'比賽',title:'🏆 新比賽／活動已公布',content:(before.name||'比賽')+' 已公布，歡迎到「🏆 歷屆成績」查看。'})));
         }catch(e){console.error('比賽通知建立失敗:',e)}
@@ -869,7 +879,7 @@ async function resetGrowthMember(){
 }
 async function growthAdmin(){
   try{
-    const vr=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=id,email,active&order=created_at.asc',{headers:auth()}); const va=vr.ok?await vr.json():[];
+    const vr=await fetch(SUPABASE_URL+'/rest/v1/visitor_accounts?select=id,email,active,is_active&order=created_at.asc',{headers:auth()}); const va=vr.ok?await vr.json():[];
     const pr=await fetch(SUPABASE_URL+'/rest/v1/profiles?select=id,member_no,nickname,growth_points,growth_level&order=member_no.asc',{headers:auth()}); const ps=pr.ok?await pr.json():[]; const pm=new Map(ps.map(x=>[x.id,x]));
     growthMembers=va.map(v=>({...v,...(pm.get(v.id)||{})}));
     const sel=$('growthMemberSelect'); if(sel){const q=($('growthMemberSearch')?.value||'').toLowerCase();const rows=growthMembers.filter(v=>!q||[v.email,v.nickname,v.member_no].some(x=>String(x||'').toLowerCase().includes(q)));sel.innerHTML=rows.map(v=>'<option value="'+esc(v.id)+'">會員 '+esc(v.member_no!=null?String(v.member_no).padStart(3,'0'):'—')+'｜'+esc(v.nickname||v.email||'—')+'｜💎 '+esc(v.growth_points||0)+'</option>').join('')||'<option value="">沒有符合的會員</option>'}
