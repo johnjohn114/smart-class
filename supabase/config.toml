@@ -28,3 +28,6 @@ verify_jwt = false
 
 [functions.set-visitor-status]
 verify_jwt = true
+
+[functions.reset-visitor-password]
+verify_jwt = true

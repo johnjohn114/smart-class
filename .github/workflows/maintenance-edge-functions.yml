@@ -21,6 +21,9 @@ on:
       - "tests/test_maintenance_feature_gate.py"
       - "supabase/functions/**"
       - "tests/test_visitor_password_minimum.py"
+      - "tests/test_visitor_password_reset_compatibility.py"
+      - "tests/test_activity_leaderboard_privacy.py"
+      - "supabase/candidate_sql/activity_public_leaderboard_view.sql"
       - "supabase/tests/functions/**"
       - "supabase/tests/sql/**"
       - "tests/test_verify_maintenance_sql_draft.py"
@@ -76,6 +79,12 @@ jobs:
       - name: Test visitor password minimum policy
         run: python -m unittest discover -s tests -p 'test_visitor_password_minimum.py' -v
 
+      - name: Test visitor password reset authorization
+        run: python -m unittest discover -s tests -p 'test_visitor_password_reset_compatibility.py' -v
+
+      - name: Test public activity leaderboard privacy
+        run: python -m unittest discover -s tests -p 'test_activity_leaderboard_privacy.py' -v
+
       - name: Test visitor account activation safeguards
         run: python -m unittest discover -s tests -p 'test_visitor_account_activation.py' -v
 
@@ -85,7 +94,8 @@ jobs:
             supabase/functions/manage-visitors/index.ts \
             supabase/functions/create-visitor/index.ts \
             supabase/functions/set-visitor-password/index.ts \
-            supabase/functions/set-visitor-status/index.ts
+            supabase/functions/set-visitor-status/index.ts \
+            supabase/functions/reset-visitor-password/index.ts
 
       - name: Type-check maintenance Edge Functions and tests
         run: |
