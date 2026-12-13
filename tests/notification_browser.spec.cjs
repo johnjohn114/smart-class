@@ -55,6 +55,12 @@ let rows = [
           status = 405;
           body = { message: 'Method not allowed in preview mock' };
         }
+      } else if (url.pathname === '/rest/v1/visitor_accounts') {
+        // app.js now checks the account's active flags before opening a member session.
+        body = [{
+          active: true,
+          is_active: true,
+        }];
       } else if (url.pathname.startsWith('/rest/v1/')) {
         body = [];
       } else {
