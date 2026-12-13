@@ -125,7 +125,7 @@ DO $$ DECLARE n integer; BEGIN
     IF SQLERRM='inactive visitor must not execute SECURITY DEFINER member RPC' THEN RAISE; END IF;
     IF SQLERRM NOT LIKE '此帳號目前已停用%' THEN RAISE; END IF;
   END;
-END $;
+END $$;
 COMMIT;
 
 BEGIN;
@@ -146,7 +146,7 @@ DO $$ DECLARE n integer; BEGIN
 END $$;
 COMMIT;
 
-DO $
+DO $$
 DECLARE guarded integer;
 BEGIN
   SELECT count(*) INTO guarded
@@ -161,6 +161,6 @@ BEGIN
     )
     AND p.prosrc LIKE '%public.is_visitor_account_active()%';
   IF guarded<>10 THEN RAISE EXCEPTION 'expected 10 guarded member RPCs, found %',guarded; END IF;
-END $;
+END $$;
 
 SELECT 'visitor activation RLS and SECURITY DEFINER integration tests passed' AS result;
