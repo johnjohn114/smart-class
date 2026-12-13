@@ -67,24 +67,25 @@ Deno.serve(async (req) => {
       return json({ ok: true, active, unchanged: true });
     }
 
-    // Ban/unban Auth first. Existing JWT access is still constrained by the RLS gate.
-    const { error: authError } = await admin.auth.admin.updateUserById(userId, {
-      ban_duration: active ? "none" : "876000h",
-    });
-    if (authError) return json({ error: "更新登入狀態失敗：" + authError.message }, 400);
-
-    const { error: updateError } = await admin
+    // Do not change Supabase Auth ban state here. A visitor may have been
+    // banned independently by an administrator/security process; reactivation
+    // must never silently remove that separate restriction. The database
+    // active flags are the source of truth for this feature: restrictive RLS
+    // policies and guarded member RPCs block inactive accounts, while app.js
+    // rejects inactive sessions after login and refresh.
+    const { data: updated, error: updateError } = await admin
       .from("visitor_accounts")
       .update({ active, is_active: active })
-      .eq("id", userId);
+      .eq("id", userId)
+      .eq("active", visitor.active)
+      .eq("is_active", visitor.is_active)
+      .select("id")
+      .maybeSingle();
     if (updateError) {
-      // Best-effort rollback to the account's prior Auth state.
-      await admin.auth.admin.updateUserById(userId, {
-        ban_duration: visitor.active === true && visitor.is_active === true
-          ? "none"
-          : "876000h",
-      });
       return json({ error: "更新訪客狀態失敗：" + updateError.message }, 500);
+    }
+    if (!updated) {
+      return json({ error: "訪客狀態已被其他操作更新，請重新整理後再試。" }, 409);
     }
 
     return json({ ok: true, active });
