@@ -29,8 +29,13 @@ class VisitorAccountActivationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('callerProfile?.role !== "admin"', source)
         self.assertIn('targetProfile?.role !== "visitor"', source)
-        self.assertIn('ban_duration: active ? "none" : "876000h"', source)
+        self.assertNotIn("ban_duration", source)
+        self.assertNotIn("auth.admin.updateUserById", source)
+        self.assertIn("Do not change Supabase Auth ban state", source)
         self.assertIn(".update({ active, is_active: active })", source)
+        self.assertIn('.eq("active", visitor.active)', source)
+        self.assertIn('.eq("is_active", visitor.is_active)', source)
+        self.assertIn(".select(\"id\")", source)
         self.assertIn("visitor_accounts", source)
 
     def test_profile_status_display_requires_both_activation_flags(self):
