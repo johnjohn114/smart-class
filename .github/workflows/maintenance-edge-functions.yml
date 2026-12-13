@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - feature/maintenance-system
+      - fix/visitor-account-disable-enable
     paths:
       - "config.js"
       - "maintenance-client.js"
