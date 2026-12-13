@@ -15,7 +15,6 @@ DECLARE
     'redeem_growth_reward',
     'use_growth_coupon',
     'check_activity_badges',
-    'increment_download_count'
   ];
   found_count integer := 0;
   ddl text;
