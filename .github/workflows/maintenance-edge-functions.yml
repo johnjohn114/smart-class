@@ -36,6 +36,7 @@ on:
       - "admin.js"
       - "admin.html"
       - "schema_upgrade_rerunnable.sql"
+      - "tests/test_legacy_bootstrap_order.py"
       - "tests/test_schema_upgrade_growth_acl.py"
       - "tests/test_notifications_contract.py"
       - "docs/activity-member-stats-release-and-rollback-plan.md"
@@ -99,6 +100,9 @@ jobs:
 
       - name: Run maintenance validation tests
         run: deno test --allow-env=MAINTENANCE_ALLOWED_ORIGINS supabase/tests/functions/maintenance-validation.test.ts
+
+      - name: Test legacy bootstrap dependency order
+        run: python -m unittest discover -s tests -p 'test_legacy_bootstrap_order.py' -v
 
       - name: Test rerunnable growth RPC ACL closeout
         run: python -m unittest discover -s tests -p 'test_schema_upgrade_growth_acl.py' -v
