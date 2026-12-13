@@ -51,7 +51,7 @@ END $$;
 RESET ROLE;
 -- Public leaderboard contract: anonymous access is intentional, but only
 -- nickname and non-sensitive aggregate participation/points are exposed.
-DO $
+DO $test$
 BEGIN
  IF NOT has_table_privilege('anon','public.activity_public_leaderboard','SELECT')
  THEN RAISE EXCEPTION 'anonymous leaderboard SELECT missing'; END IF;
@@ -63,24 +63,25 @@ BEGIN
               AND column_name IN ('user_id','late_count','no_show_count',
                                   'checkin_points','completion_points'))
  THEN RAISE EXCEPTION 'public leaderboard exposes a private/internal column'; END IF;
-END $;
+END
+$test$;
+
 SET ROLE anon;
-DO $
+DO $test$
 DECLARE n integer; a integer; total integer;
         has_fallback boolean; has_uuid boolean;
 BEGIN
  SELECT count(*),sum(attended_count),sum(activity_points),
         bool_or(nickname='會員'),
-        bool_or(nickname ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-RESET ROLE;
-SELECT 'activity_member_stats and public leaderboard integration tests passed' AS result;
-)
+        bool_or(nickname ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
  INTO n,a,total,has_fallback,has_uuid
  FROM public.activity_public_leaderboard;
  IF (n,a,total,has_fallback) IS DISTINCT FROM (2,3,28,true)
  THEN RAISE EXCEPTION 'public leaderboard output/fallback mismatch: %, %, %, %',
    n,a,total,has_fallback; END IF;
  IF has_uuid THEN RAISE EXCEPTION 'public leaderboard exposed an account UUID as nickname'; END IF;
-END $;
+END
+$test$;
 RESET ROLE;
+
 SELECT 'activity_member_stats and public leaderboard integration tests passed' AS result;
