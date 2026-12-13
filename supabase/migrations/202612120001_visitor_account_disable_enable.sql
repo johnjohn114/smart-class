@@ -1,6 +1,10 @@
 -- Keep visitor account activation flags aligned and enforce active-account access.
 BEGIN;
 
+UPDATE public.visitor_accounts
+SET is_active = active
+WHERE is_active IS DISTINCT FROM active;
+
 ALTER TABLE public.visitor_accounts
   ADD CONSTRAINT visitor_accounts_active_flags_match
   CHECK (active = is_active);
