@@ -751,6 +751,10 @@ create table if not exists public.growth_achievements (
 alter table public.growth_achievements add column if not exists icon text not null default '🏆';
 alter table public.growth_achievements add column if not exists rarity text not null default 'common';
 alter table public.growth_achievements add column if not exists hidden boolean not null default false;
+
+-- Apply achievement-type compatibility only after the table exists.
+alter table public.growth_achievements drop constraint if exists growth_achievements_achievement_type_check;
+alter table public.growth_achievements add constraint growth_achievements_achievement_type_check check(achievement_type in ('registration_count','result_place','points','active_days','login_streak','registration_streak'));
 alter table public.growth_achievements drop constraint if exists growth_achievements_rarity_check;
 alter table public.growth_achievements add constraint growth_achievements_rarity_check check(rarity in ('common','rare','epic','legendary'));
 
