@@ -7,6 +7,8 @@ on:
       - "supabase/migrations/**"
       - "schema_upgrade_rerunnable.sql"
       - "tests/test_legacy_bootstrap_order.py"
+      - "tests/test_profiles_foundation_migration.py"
+      - "supabase/tests/sql/profiles-foundation.test.sql"
       - ".github/workflows/26-11-7-migration-replay-audit.yml"
 
 permissions:
@@ -64,6 +66,28 @@ jobs:
           GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role;
           SQL
 
+      - name: Replay repository migrations from clean platform-only database
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_replay_audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -type f -name '*.sql' -print | sort)
+          for migration in "${migrations[@]}"; do
+            echo "::group::Applying $migration"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+            echo "::endgroup::"
+          done
+          {
+            echo "## Migration replay baseline audit"
+            echo ""
+            echo "**PASS — all repository SQL migration files replayed successfully.**"
+            echo "No production database was contacted or modified."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test profiles foundation migration contract
+        run: python -m unittest discover -s tests -p 'test_profiles_foundation_migration.py' -v
+
       - name: Replay all repository migrations in filename order
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_replay_audit
@@ -92,27 +116,6 @@ jobs:
 
             cat "$log_file"
             echo "::endgroup::"
-
-            # The currently checked-in migration set has no foundational
-            # public.profiles schema migration. The first app_releases migration
-            # depends on that table, so this is a known baseline blocker rather
-            # than a reason to fabricate a profiles table in this audit harness.
-            if [[ "$migration" == "supabase/migrations/202610310001_app_releases.sql" ]] &&
-               grep -Eqi 'relation "public\.profiles" does not exist' "$log_file"; then
-              echo "::error::BASELINE GAP CONFIRMED: replay stops at the first migration because public.profiles has no checked-in foundational migration."
-              {
-                echo "## Migration replay baseline audit"
-                echo ""
-                echo "**Result: NO-GO — baseline incomplete.**"
-                echo ""
-                echo "The disposable PostgreSQL 17 database was bootstrapped only with Supabase platform primitives (roles, auth schema, auth.users, auth.uid)."
-                echo "Replay stopped at $migration because public.profiles does not exist and no repository migration creates it."
-                echo ""
-                echo "No production database was contacted or modified. Add/reconcile the foundational schema history before claiming a clean replay."
-              } >> "$GITHUB_STEP_SUMMARY"
-              rm -f "$log_file"
-              exit 0
-            fi
 
             echo "::error::Unexpected migration replay failure at $migration"
             {
