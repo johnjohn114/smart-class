@@ -78,10 +78,6 @@ AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.check_activity_badges(uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
 AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
-CREATE OR REPLACE FUNCTION public.increment_download_count(uuid) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN; END $function$;
-
 GRANT EXECUTE ON FUNCTION public.checkin_competition(uuid,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.close_my_support_ticket(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.complete_growth_task(text) TO authenticated;
@@ -91,7 +87,6 @@ GRANT EXECUTE ON FUNCTION public.record_growth_activity() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.redeem_growth_reward(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.use_growth_coupon(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.check_activity_badges(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.increment_download_count(uuid) TO authenticated;
 
 \i supabase/migrations/202612120001_visitor_account_disable_enable.sql
 \i supabase/migrations/202612130001_visitor_secdef_rpc_active_guard.sql
@@ -156,11 +151,10 @@ BEGIN
     AND p.proname IN (
       'checkin_competition','close_my_support_ticket','complete_growth_task',
       'create_cash_order','join_competition_waitlist','record_growth_activity',
-      'redeem_growth_reward','use_growth_coupon','check_activity_badges',
-      'increment_download_count'
+      'redeem_growth_reward','use_growth_coupon','check_activity_badges'
     )
     AND p.prosrc LIKE '%public.is_visitor_account_active()%';
-  IF guarded<>10 THEN RAISE EXCEPTION 'expected 10 guarded member RPCs, found %',guarded; END IF;
+  IF guarded<>9 THEN RAISE EXCEPTION 'expected 9 guarded member RPCs, found %',guarded; END IF;
 END $$;
 
 SELECT 'visitor activation RLS and SECURITY DEFINER integration tests passed' AS result;
