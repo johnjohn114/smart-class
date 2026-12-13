@@ -605,8 +605,6 @@ alter table public.growth_activity_days enable row level security;
 drop policy if exists growth_activity_days_owner on public.growth_activity_days;
 create policy growth_activity_days_owner on public.growth_activity_days for select to authenticated using(user_id=auth.uid() or public.is_admin());
 
-alter table public.growth_achievements drop constraint if exists growth_achievements_achievement_type_check;
-alter table public.growth_achievements add constraint growth_achievements_achievement_type_check check(achievement_type in ('registration_count','result_place','points','active_days','login_streak','registration_streak'));
 
 create or replace function public.record_growth_activity()
 returns jsonb language plpgsql security definer set search_path=public as $$
