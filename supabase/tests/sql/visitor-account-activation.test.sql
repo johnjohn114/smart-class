@@ -24,6 +24,10 @@ ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.visitor_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.member_data ENABLE ROW LEVEL SECURITY;
 
+-- The admin policy reads the caller's own profile to verify the role.
+CREATE POLICY profiles_self_read_test ON public.profiles
+  FOR SELECT TO authenticated USING (id=auth.uid());
+
 CREATE POLICY visitor_admin_read ON public.visitor_accounts
   FOR SELECT TO authenticated USING (
     EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=auth.uid() AND p.role='admin')
