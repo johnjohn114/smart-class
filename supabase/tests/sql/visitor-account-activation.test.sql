@@ -53,34 +53,34 @@ INSERT INTO public.member_data(user_id,payload) VALUES
 -- migration can be integration-tested without copying production business logic.
 CREATE OR REPLACE FUNCTION public.checkin_competition(uuid,text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $ BEGIN RETURN '{}'::jsonb; END $;
+AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.close_my_support_ticket(uuid) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $ BEGIN RETURN true; END $;
+AS $function$ BEGIN RETURN true; END $function$;
 CREATE OR REPLACE FUNCTION public.complete_growth_task(text) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $ BEGIN RETURN true; END $;
+AS $function$ BEGIN RETURN true; END $function$;
 CREATE OR REPLACE FUNCTION public.create_cash_order(uuid,integer,text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $ BEGIN RETURN '{}'::jsonb; END $;
+AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.join_competition_waitlist(uuid,text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $ BEGIN RETURN '{}'::jsonb; END $;
+AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.record_growth_activity() RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $ BEGIN RETURN '{}'::jsonb; END $;
+AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.redeem_growth_reward(uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $ BEGIN RETURN '{}'::jsonb; END $;
+AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.use_growth_coupon(uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $ BEGIN RETURN '{}'::jsonb; END $;
+AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.check_activity_badges(uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $ BEGIN RETURN '{}'::jsonb; END $;
+AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.increment_download_count(uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $ BEGIN RETURN; END $;
+AS $function$ BEGIN RETURN; END $function$;
 
 GRANT EXECUTE ON FUNCTION public.checkin_competition(uuid,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.close_my_support_ticket(uuid) TO authenticated;
