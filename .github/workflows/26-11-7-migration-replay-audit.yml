@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - "supabase/migrations/**"
+      - "schema_upgrade_rerunnable.sql"
+      - "tests/test_legacy_bootstrap_order.py"
       - ".github/workflows/26-11-7-migration-replay-audit.yml"
 
 permissions:
@@ -179,6 +181,8 @@ jobs:
           GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
           GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role;
           SQL
+      - name: Test legacy bootstrap dependency ordering
+        run: python -m unittest discover -s tests -p 'test_legacy_bootstrap_order.py' -v
       - name: Run historical bootstrap script in isolation
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bootstrap_audit
