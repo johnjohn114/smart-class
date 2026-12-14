@@ -7,6 +7,8 @@ on:
       - "supabase/migrations/**"
       - "schema_upgrade_rerunnable.sql"
       - "tests/test_legacy_bootstrap_order.py"
+      - "tests/test_public_schema_baseline.py"
+      - "supabase/tests/sql/public-schema-baseline.test.sql"
       - "tests/test_profiles_foundation_migration.py"
       - "supabase/tests/sql/profiles-foundation.test.sql"
       - ".github/workflows/26-11-7-migration-replay-audit.yml"
@@ -85,57 +87,14 @@ jobs:
             echo "No production database was contacted or modified."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Test profiles foundation migration contract
-        run: python -m unittest discover -s tests -p 'test_profiles_foundation_migration.py' -v
-
-      - name: Replay all repository migrations in filename order
+      - name: Test full public schema baseline in a clean disposable database
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_replay_audit
-        shell: bash
         run: |
-          set -uo pipefail
-          mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -type f -name '*.sql' -print | sort)
-          if [ "${#migrations[@]}" -eq 0 ]; then
-            echo "::error::No SQL migration files were found."
-            exit 1
-          fi
-
-          echo "Found ${#migrations[@]} SQL migration files:"
-          printf ' - %s\n' "${migrations[@]}"
-
-          for migration in "${migrations[@]}"; do
-            echo "::group::Applying $migration"
-            log_file="$(mktemp)"
-            if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" >"$log_file" 2>&1; then
-              cat "$log_file"
-              rm -f "$log_file"
-              echo "Applied: $migration"
-              echo "::endgroup::"
-              continue
-            fi
-
-            cat "$log_file"
-            echo "::endgroup::"
-
-            echo "::error::Unexpected migration replay failure at $migration"
-            {
-              echo "## Migration replay audit failed unexpectedly"
-              echo ""
-              echo "First failing file: $migration"
-              echo ""
-              echo '~~~text'
-              cat "$log_file"
-              echo '~~~'
-            } >> "$GITHUB_STEP_SUMMARY"
-            rm -f "$log_file"
-            exit 1
-          done
-
-          {
-            echo "## Migration replay baseline audit"
-            echo ""
-            echo "**Result: PASS — all repository SQL migration files replayed successfully** in a disposable PostgreSQL 17 database."
-          } >> "$GITHUB_STEP_SUMMARY"
+          createdb -h localhost -U postgres public_schema_baseline_test
+          TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/public_schema_baseline_test
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/public-schema-baseline.test.sql
+          python -m unittest discover -s tests -p 'test_public_schema_baseline.py' -v
 
   replay-legacy-bootstrap-script:
     name: Test legacy schema bootstrap on disposable PostgreSQL 17
