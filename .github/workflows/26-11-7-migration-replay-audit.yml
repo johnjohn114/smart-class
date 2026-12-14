@@ -9,8 +9,6 @@ on:
       - "tests/test_legacy_bootstrap_order.py"
       - "tests/test_public_schema_baseline.py"
       - "supabase/tests/sql/public-schema-baseline.test.sql"
-      - "tests/test_profiles_foundation_migration.py"
-      - "supabase/tests/sql/profiles-foundation.test.sql"
       - ".github/workflows/26-11-7-migration-replay-audit.yml"
 
 permissions:
