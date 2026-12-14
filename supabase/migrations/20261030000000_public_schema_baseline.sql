@@ -841,7 +841,7 @@ begin
  ) into v;
  return v;
 end $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_adjust_growth_points(p_user_id uuid, p_amount integer, p_reason text)
  RETURNS integer
@@ -854,7 +854,7 @@ begin
  if p_reason is null or trim(p_reason)='' then raise exception '請填寫調整原因'; end if;
  return public.award_growth_points(p_user_id,p_amount,p_reason,'admin',null,null,auth.uid());
 end; $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_apply_competition_rewards(p_competition_id uuid)
  RETURNS jsonb
@@ -888,7 +888,7 @@ begin
   end loop;
   return jsonb_build_object('success',true,'grants',v_granted,'points',v_points,'badges',v_badges);
 end $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_cancel_order(p_order_id uuid)
  RETURNS jsonb
@@ -910,7 +910,7 @@ begin
   end;
   return jsonb_build_object('success',true,'order_no',v_order.order_no,'status',v_order.status);
 end $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_complete_order(p_order_id uuid)
  RETURNS jsonb
@@ -932,7 +932,7 @@ begin
   end;
   return jsonb_build_object('success',true,'order_no',v_order.order_no,'status',v_order.status);
 end $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_delete_growth_reward(p_reward_id uuid)
  RETURNS jsonb
@@ -976,7 +976,7 @@ BEGIN
   RETURN pg_catalog.jsonb_build_object('success', true, 'action', 'deleted', 'redemptions', 0);
 END;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_delete_video(p_video_id uuid)
  RETURNS boolean
@@ -990,7 +990,7 @@ begin
   return found;
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_grant_competition_reward(p_competition_id uuid, p_reward_type text, p_title text, p_description text DEFAULT NULL::text, p_points integer DEFAULT NULL::integer, p_badge_id uuid DEFAULT NULL::uuid)
  RETURNS jsonb
@@ -1009,7 +1009,7 @@ begin
   returning * into v_rule;
   return jsonb_build_object('success',true,'rule_id',v_rule.id);
 end $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_mark_competition_attendance(p_attendance_id uuid, p_status text, p_note text DEFAULT NULL::text)
  RETURNS jsonb
@@ -1030,7 +1030,7 @@ begin
   return jsonb_build_object('success',true,'attendance_id',v_row.id,'status',v_row.status);
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_mark_competition_member_attendance(p_competition_id uuid, p_user_id uuid, p_status text, p_note text DEFAULT NULL::text)
  RETURNS jsonb
@@ -1077,7 +1077,7 @@ begin
   return jsonb_build_object('success',true,'attendance_id',v_att.id,'status',v_att.status,'points_awarded',v_att.points_awarded);
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_mark_order_paid(p_order_id uuid)
  RETURNS jsonb
@@ -1102,7 +1102,7 @@ begin
   end;
   return jsonb_build_object('success',true,'order_no',v_order.order_no,'status',v_order.status);
 end $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_promote_competition_waitlist(p_waitlist_id uuid)
  RETURNS jsonb
@@ -1136,7 +1136,7 @@ exception when unique_violation then
   raise exception '此會員已經有報名紀錄';
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_reset_growth_member(p_user_id uuid, p_reason text DEFAULT '管理員手動重置'::text)
  RETURNS jsonb
@@ -1243,7 +1243,7 @@ begin
   );
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_settle_competition(p_competition_id uuid)
  RETURNS jsonb
@@ -1278,7 +1278,7 @@ begin
  v_reward:=public.admin_apply_competition_rewards(p_competition_id);
  return jsonb_build_object('success',true,'already',false,'completed',v_completed,'no_show',v_no_show,'completion_points',v_points,'rewards',v_reward,'settled_at',now());
 end $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_upsert_growth_reward(p_reward_id uuid, p_code text, p_title text, p_description text, p_icon text, p_category text, p_point_cost integer, p_min_level text, p_required_achievement_id uuid, p_user_limit integer, p_total_limit integer, p_coupon_title text, p_coupon_description text, p_coupon_discount text, p_coupon_expires_days integer, p_available_from timestamp with time zone, p_available_until timestamp with time zone, p_sort_order integer, p_enabled boolean)
  RETURNS jsonb
@@ -1361,7 +1361,7 @@ BEGIN
   );
 END;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.admin_upsert_video(p_video jsonb)
  RETURNS videos
@@ -1387,7 +1387,7 @@ begin
   return r;
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.assign_member_no_and_nickname()
  RETURNS trigger
@@ -1415,7 +1415,7 @@ begin
   return NEW;
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.award_growth_points(p_user_id uuid, p_amount integer, p_reason text, p_source_type text DEFAULT 'manual'::text, p_source_id text DEFAULT NULL::text, p_source_key text DEFAULT NULL::text, p_admin_user_id uuid DEFAULT NULL::uuid)
  RETURNS integer
@@ -1461,7 +1461,7 @@ begin
   end if;
   return new_points;
 end; $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.check_activity_badges(p_user_id uuid DEFAULT auth.uid())
  RETURNS jsonb
@@ -1489,7 +1489,7 @@ begin
   end loop;
   return jsonb_build_object('success',true,'new_badges',v_unlocked,'activity_count',v_count,'activity_points',v_points);
 end $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.check_competition_registration_rules()
  RETURNS trigger
@@ -1520,7 +1520,7 @@ begin
   if tg_op='UPDATE' and new.status='active' then new.status := next_status; end if;
   return new;
 end; $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.check_growth_achievements(p_user_id uuid DEFAULT auth.uid())
  RETURNS integer
@@ -1572,7 +1572,7 @@ begin
  end loop;
  return unlocked;
 end; $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.checkin_competition(p_competition_id uuid, p_code text)
  RETURNS jsonb
@@ -1639,7 +1639,7 @@ begin
   return jsonb_build_object('success',true,'already',false,'attendance_id',v_att.id,'status',v_att.status,'points_awarded',v_points);
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.close_my_support_ticket(p_ticket_id uuid)
  RETURNS boolean
@@ -1656,7 +1656,7 @@ begin
   return found;
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.complete_growth_task(p_task_code text)
  RETURNS boolean
@@ -1688,7 +1688,7 @@ begin
  end if;
  return false;
 end; $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.create_cash_order(p_product_id uuid, p_quantity integer DEFAULT 1, p_note text DEFAULT NULL::text)
  RETURNS jsonb
@@ -1725,7 +1725,7 @@ begin
 
   return jsonb_build_object('success',true,'order_id',v_order.id,'order_no',v_order.order_no,'total_amount',v_total,'payment_method','cash');
 end $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.ensure_visitor_profile()
  RETURNS trigger
@@ -1740,7 +1740,7 @@ begin
   return NEW;
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.growth_registration_reward()
  RETURNS trigger
@@ -1754,7 +1754,7 @@ begin
  end if;
  return new;
 end; $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.growth_result_reward()
  RETURNS trigger
@@ -1772,7 +1772,7 @@ begin
  end if;
  return new;
 end; $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.increment_download_count(p_file_id uuid)
  RETURNS void
@@ -1789,7 +1789,7 @@ BEGIN
     AND published = true;
 END;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.is_admin()
  RETURNS boolean
@@ -1797,7 +1797,7 @@ CREATE OR REPLACE FUNCTION public.is_admin()
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$ select exists(select 1 from public.profiles where id=auth.uid() and role='admin'); $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.is_admin_user()
  RETURNS boolean
@@ -1807,7 +1807,7 @@ CREATE OR REPLACE FUNCTION public.is_admin_user()
 AS $function$
   select exists(select 1 from public.profiles where id = auth.uid() and role = 'admin');
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.join_competition_waitlist(p_competition_id uuid, p_note text DEFAULT NULL::text)
  RETURNS jsonb
@@ -1857,7 +1857,7 @@ begin
   return jsonb_build_object('success',true,'already',false,'waitlist_id',v_row.id,'position',v_row.position,'status',v_row.status);
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.protect_profile_fields()
  RETURNS trigger
@@ -1893,7 +1893,7 @@ BEGIN
     RETURN NEW;
 END;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.record_growth_activity()
  RETURNS jsonb
@@ -1910,7 +1910,7 @@ begin
  new_achievements:=public.check_growth_achievements(uid);
  return jsonb_build_object('active_days',days,'login_streak',streak,'new_achievements',new_achievements);
 end; $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.redeem_growth_reward(p_reward_id uuid)
  RETURNS jsonb
@@ -2021,7 +2021,7 @@ begin
   );
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.refresh_growth_level(p_user_id uuid)
  RETURNS text
@@ -2036,7 +2036,7 @@ begin
  update public.profiles set growth_level=lvl.code where id=p_user_id;
  return lvl.code;
 end; $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.set_competition_publish_time()
  RETURNS trigger
@@ -2052,7 +2052,7 @@ begin
   return NEW;
 end;
 $function$
-
+;
 
 CREATE OR REPLACE FUNCTION public.use_growth_coupon(p_coupon_id uuid)
  RETURNS jsonb
@@ -2078,7 +2078,7 @@ begin
   return jsonb_build_object('success',true,'coupon_id',v_coupon.id,'code',v_coupon.code,'used_at',now());
 end;
 $function$
-
+;
 
 -- Existing Production aggregate view.
 CREATE OR REPLACE VIEW public.activity_member_stats AS
