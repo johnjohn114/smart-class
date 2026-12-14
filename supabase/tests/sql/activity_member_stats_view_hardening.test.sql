@@ -55,6 +55,15 @@ DO $test$
 BEGIN
  IF NOT has_table_privilege('anon','public.activity_public_leaderboard','SELECT')
  THEN RAISE EXCEPTION 'anonymous leaderboard SELECT missing'; END IF;
+ IF NOT coalesce(
+   (SELECT reloptions @> ARRAY['security_invoker=true']
+    FROM pg_class WHERE oid='public.activity_public_leaderboard'::regclass),
+   false
+ ) THEN RAISE EXCEPTION 'public leaderboard view must use security_invoker=true'; END IF;
+ IF NOT has_schema_privilege('anon','private','USAGE')
+ THEN RAISE EXCEPTION 'anonymous private-schema usage missing'; END IF;
+ IF NOT has_function_privilege('anon','private.activity_public_leaderboard_rows()','EXECUTE')
+ THEN RAISE EXCEPTION 'anonymous aggregate function execution missing'; END IF;
  IF (SELECT count(*) FROM information_schema.columns
      WHERE table_schema='public' AND table_name='activity_public_leaderboard')<>3
  THEN RAISE EXCEPTION 'public leaderboard must expose exactly three columns'; END IF;
