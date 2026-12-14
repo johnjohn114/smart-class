@@ -5,8 +5,10 @@
 -- Supabase-managed auth.users, auth.uid(), and API roles are prerequisites.
 BEGIN;
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
+GRANT USAGE ON SCHEMA extensions TO anon, authenticated, service_role;
 CREATE SEQUENCE IF NOT EXISTS public.member_no_seq
   AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807
   START WITH 1 CACHE 1 NO CYCLE;
@@ -3454,5 +3456,121 @@ GRANT SELECT ON TABLE public.visitor_profiles TO service_role;
 GRANT TRIGGER ON TABLE public.visitor_profiles TO service_role;
 GRANT TRUNCATE ON TABLE public.visitor_profiles TO service_role;
 GRANT UPDATE ON TABLE public.visitor_profiles TO service_role;
+
+-- Reconstruct current Production function EXECUTE ACLs exactly before later
+-- hardening migrations intentionally tighten SECURITY DEFINER entry points.
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_activity_analytics() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_activity_analytics() TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_adjust_growth_points(uuid,integer,text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_adjust_growth_points(uuid,integer,text) TO anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_apply_competition_rewards(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_apply_competition_rewards(uuid) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_cancel_order(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_cancel_order(uuid) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_complete_order(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_complete_order(uuid) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_delete_growth_reward(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_delete_growth_reward(uuid) TO authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_delete_video(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_delete_video(uuid) TO anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_grant_competition_reward(uuid,text,text,text,integer,uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_grant_competition_reward(uuid,text,text,text,integer,uuid) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_mark_competition_attendance(uuid,text,text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_mark_competition_attendance(uuid,text,text) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_mark_competition_member_attendance(uuid,uuid,text,text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_mark_competition_member_attendance(uuid,uuid,text,text) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_mark_order_paid(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_mark_order_paid(uuid) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_promote_competition_waitlist(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_promote_competition_waitlist(uuid) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_reset_growth_member(uuid,text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_reset_growth_member(uuid,text) TO anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_settle_competition(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_settle_competition(uuid) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_upsert_growth_reward(uuid,text,text,text,text,text,integer,text,uuid,integer,integer,text,text,text,integer,timestamp with time zone,timestamp with time zone,integer,boolean) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_upsert_growth_reward(uuid,text,text,text,text,text,integer,text,uuid,integer,integer,text,text,text,integer,timestamp with time zone,timestamp with time zone,integer,boolean) TO authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.admin_upsert_video(jsonb) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_upsert_video(jsonb) TO anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.assign_member_no_and_nickname() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.assign_member_no_and_nickname() TO service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.award_growth_points(uuid,integer,text,text,text,text,uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.award_growth_points(uuid,integer,text,text,text,text,uuid) TO service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.check_activity_badges(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.check_activity_badges(uuid) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.check_competition_registration_rules() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.check_competition_registration_rules() TO service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.check_growth_achievements(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.check_growth_achievements(uuid) TO service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.checkin_competition(uuid,text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.checkin_competition(uuid,text) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.close_my_support_ticket(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.close_my_support_ticket(uuid) TO anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.complete_growth_task(text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.complete_growth_task(text) TO anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.create_cash_order(uuid,integer,text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.create_cash_order(uuid,integer,text) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.ensure_visitor_profile() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.ensure_visitor_profile() TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.growth_registration_reward() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.growth_registration_reward() TO service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.growth_result_reward() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.growth_result_reward() TO service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.increment_download_count(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.increment_download_count(uuid) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.is_admin_user() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_admin_user() TO anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.is_admin() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.join_competition_waitlist(uuid,text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.join_competition_waitlist(uuid,text) TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.protect_profile_fields() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.protect_profile_fields() TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.record_growth_activity() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.record_growth_activity() TO anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.redeem_growth_reward(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.redeem_growth_reward(uuid) TO anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.refresh_growth_level(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.refresh_growth_level(uuid) TO service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.set_competition_publish_time() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.set_competition_publish_time() TO PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.use_growth_coupon(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.use_growth_coupon(uuid) TO anon, authenticated, service_role;
 
 COMMIT;
