@@ -89,7 +89,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_replay_audit
         run: |
-          createdb -h localhost -U postgres public_schema_baseline_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE public_schema_baseline_test;"
           TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/public_schema_baseline_test
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/public-schema-baseline.test.sql
           python -m unittest discover -s tests -p 'test_public_schema_baseline.py' -v
