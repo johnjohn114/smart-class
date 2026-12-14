@@ -33,7 +33,7 @@ class ActivityLeaderboardPrivacyTests(unittest.TestCase):
     def test_frontend_never_falls_back_to_private_stats_view(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
         start = source.index("async function loadActivityLeaderboard(){")
-        end = source.index("\n}", start) + 2
+        end = source.index("\\n}", start) + 2
         function = source[start:end]
         self.assertIn("activity_public_leaderboard", function)
         self.assertNotIn("activity_member_stats", function)
