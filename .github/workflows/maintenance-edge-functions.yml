@@ -38,6 +38,7 @@ on:
       - "schema_upgrade_rerunnable.sql"
       - "tests/test_legacy_bootstrap_order.py"
       - "tests/test_public_schema_baseline.py"
+      - "tests/test_activity_leaderboard_privacy.py"
       - "supabase/tests/sql/public-schema-baseline.test.sql"
       - "tests/test_schema_upgrade_growth_acl.py"
       - "tests/test_notifications_contract.py"
@@ -70,6 +71,9 @@ jobs:
 
       - name: Run notification page contract tests
         run: python -m unittest discover -s tests -p 'test_notifications_contract.py' -v
+
+      - name: Test activity leaderboard privacy boundary
+        run: python -m unittest discover -s tests -p 'test_activity_leaderboard_privacy.py' -v
 
       - name: Set up Deno
         uses: denoland/setup-deno@v2
