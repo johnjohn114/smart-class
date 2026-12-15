@@ -15,7 +15,8 @@ async function getVisitorAccountActive(userId){
     const r=await fetch(url,{headers:auth()});
     if(!r.ok)return null;
     const rows=await r.json();
-    if(!Array.isArray(rows)||rows.length!==1)return false;
+    // An empty result can mean RLS hid the row (or it is missing); it does not prove the account is disabled.
+    if(!Array.isArray(rows)||rows.length!==1)return null;
     return rows[0].active===true&&rows[0].is_active===true;
   }catch(e){return null}
 }
