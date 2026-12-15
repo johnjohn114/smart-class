@@ -60,6 +60,11 @@ BEGIN
     FROM pg_class WHERE oid='public.activity_public_leaderboard'::regclass),
    false
  ) THEN RAISE EXCEPTION 'public leaderboard view must use security_invoker=true'; END IF;
+ IF NOT coalesce(
+   (SELECT reloptions @> ARRAY['security_barrier=true']
+    FROM pg_class WHERE oid='public.activity_public_leaderboard'::regclass),
+   false
+ ) THEN RAISE EXCEPTION 'public leaderboard view must use security_barrier=true'; END IF;
  IF NOT has_schema_privilege('anon','private','USAGE')
  THEN RAISE EXCEPTION 'anonymous private-schema usage missing'; END IF;
  IF NOT has_function_privilege('anon','private.activity_public_leaderboard_rows()','EXECUTE')
