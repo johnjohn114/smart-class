@@ -1,5 +1,20 @@
 # activity_member_stats release sequence and rollback plan
 
+> **Historical plan — superseded for the current PR #60 implementation.**
+> The sections below preserve the original 2026-11-18 PR #21 rollout proposal for audit history. Do not use its five-column projection, legacy frontend fallback, candidate-file instructions, or staged rollout steps as current deployment instructions. The current implementation is described in the update below.
+>
+> ## Current implementation status (2026-12-15)
+>
+> - Canonical migration: `supabase/migrations/20261214125121_activity_leaderboard_privacy_hardening.sql`.
+> - The public `activity_public_leaderboard` projection exposes **three** columns only: `nickname`, `attended_count`, and `activity_points`. It does not expose `user_id`, `late_count`, `no_show_count`, `checkin_points`, or `completion_points`.
+> - The private aggregate helper is `private.activity_public_leaderboard_rows()`; the public view is configured with `security_invoker=true` and `security_barrier=true`.
+> - `public.activity_member_stats` is configured with `security_invoker=true`; anonymous SELECT is revoked, while authenticated and service_role retain the intended SELECT grants subject to underlying policies/role behavior.
+> - The frontend in the current branch reads the public projection only and fails closed if it is unavailable. It does **not** fall back to the legacy private/member view.
+> - CI on head `c12f2e4c1b5cfde1d6d5c280517128122e2f87db` passed the disposable PostgreSQL view-security integration checks and the migration replay checks.
+> - **Release remains blocked:** the production migration history/baseline has not been reconciled. Do not run `supabase db push`, do not apply the baseline to the existing production schema, and do not deploy this migration until a separate production release authorization and a verified, data-preserving reconciliation plan exist.
+>
+> The original plan below is retained as historical context only.
+
 **Status:** release planning only; no production change is authorized by this document.  
 **PR:** #21 — Security: harden activity_member_stats view  
 **Reviewed:** 2026-11-18  
