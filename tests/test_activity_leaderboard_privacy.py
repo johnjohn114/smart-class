@@ -25,15 +25,18 @@ class ActivityLeaderboardPrivacyTests(unittest.TestCase):
         self.assertIn("security definer", source)
         self.assertIn("set search_path = ''", source)
         self.assertIn("with (security_barrier = true, security_invoker = true)", source)
-        select_part = source.split("from private.activity_public_leaderboard_rows()", 1)[0]
-        self.assertIn("select nickname, attended_count, activity_points", select_part)
+        view_definition = source.split(
+            "create or replace view public.activity_public_leaderboard", 1
+        )[1]
+        view_select = view_definition.split(";", 1)[0]
+        self.assertIn("select nickname, attended_count, activity_points", view_select)
         for private_field in ("user_id", "late_count", "no_show_count", "checkin_points", "completion_points"):
-            self.assertNotIn(private_field, select_part)
+            self.assertNotIn(private_field, view_select)
 
     def test_frontend_never_falls_back_to_private_stats_view(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
         start = source.index("async function loadActivityLeaderboard(){")
-        end = source.index("\\n}", start) + 2
+        end = source.index("\n}", start) + 2
         function = source[start:end]
         self.assertIn("activity_public_leaderboard", function)
         self.assertNotIn("activity_member_stats", function)
