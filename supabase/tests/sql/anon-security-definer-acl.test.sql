@@ -25,6 +25,7 @@ BEGIN
     'public.close_my_support_ticket()',
     'public.complete_growth_task(text)',
     'public.create_cash_order()',
+    'public.increment_download_count(uuid)',
     'public.is_admin_user()',
     'public.join_competition_waitlist()',
     'public.record_growth_activity()',
@@ -39,12 +40,6 @@ BEGIN
       RAISE EXCEPTION 'authenticated/service_role grant missing on member-only RPC %', fn_signature;
     END IF;
   END LOOP;
-
-  -- This public download counter is intentionally retained for logged-out users.
-  IF NOT has_function_privilege('anon','public.increment_download_count(uuid)','EXECUTE')
-     OR NOT has_function_privilege('authenticated','public.increment_download_count(uuid)','EXECUTE') THEN
-    RAISE EXCEPTION 'public download count RPC unexpectedly became private';
-  END IF;
 
   -- Trigger functions are invoked by table triggers and need no direct EXECUTE
   -- privilege for anon, authenticated, or service_role.
