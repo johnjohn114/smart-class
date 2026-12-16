@@ -1,4 +1,4 @@
-# Production migration reconciliation plan (2026-12-15)
+# Production migration reconciliation plan (updated 2026-12-16)
 
 > **Status: HOLD — planning only.** This document does not authorize SQL execution, migration-history edits, deployment, PR merge, or GitHub Pages publication. The current work remains confined to PR #60 and disposable CI databases.
 
@@ -6,15 +6,19 @@
 
 Evidence collected in the preceding read-only review:
 
-- Production application migration ledger contains two entries:
+- The latest read-only Production application migration ledger contains three entries:
   - `20261201193143 fix_profile_growth_protection`
   - `20261202003649 growth_reward_admin_null_guard`
+  - `20261215225411 visitor_account_self_read_policy` (repository file: `202612150001_visitor_account_self_read_policy.sql`; filename/version difference is intentional evidence, not a reason to rewrite the ledger).
+- The visitor self-read policy is present alongside the admin-read policy. It allows authenticated visitors to SELECT their own `visitor_accounts` row using `id = (SELECT auth.uid())`; it is row-limited, not column-limited. Four existing visitor accounts were verified enabled, and the user confirmed visitor login/permissions worked after application.
+- Latest read-only catalog refresh on 2026-12-16: 44 public tables, all 44 with RLS enabled, 99 public policies, 38 public functions, and 36 SECURITY DEFINER functions. The `private` schema and `public.activity_public_leaderboard` are absent; `activity_member_stats` still lacks `security_invoker=true`.
 - The production schema already contains many objects represented by repository SQL files that do not have matching ledger entries. A filename or matching object definition is not proof that a migration ran.
 - The public schema baseline migration `supabase/migrations/20261030000000_public_schema_baseline.sql` is a structural snapshot, not a safe first migration for the already-populated production database.
 - The baseline replay succeeds in a clean disposable PostgreSQL 17 database. This proves replayability in that test environment only; it does not prove that applying the baseline to Production is safe.
-- The current PR #60 head is `553c9d35a4f579fa1de42062a355b4bdd7fde236`. Both required CI workflows completed successfully on this head:
+- Before this documentation refresh, PR #60 head `eb389b250eee46971df2eb4787346c2f63805e13` had two successful workflows:
   - Migration Replay Baseline Audit
   - Maintenance Edge Function Checks
+- This documentation refresh creates a new head commit. CI must be checked again on the resulting latest head before merge; the earlier green runs do not certify the new commit.
 - PR #60 remains open and unmerged. No Production SQL has been executed as part of this work.
 
 These observations must be refreshed from Production before any release decision. Do not treat this document as a substitute for a fresh inventory.
@@ -96,4 +100,7 @@ Until separately authorized, do not:
 
 ## 6. Next safe action
 
-Perform a new read-only Production inventory and compare it with this evidence map. Then produce a migration-by-migration reconciliation table for review. No database changes are needed to complete that planning step.
+1. Re-run the required CI workflows against the latest PR #60 head after these documentation updates.
+2. Continue the migration-by-migration provenance map; the three-entry ledger is now confirmed, but many schema objects still lack matching ledger identities.
+3. Confirm the live Supabase Data API exposed-schema setting in the Dashboard; repository configuration is not proof of the live setting.
+4. Keep the baseline and leaderboard migration confined to PR/CI until a separately reviewed Production adoption/release plan is approved.
