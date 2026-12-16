@@ -8,6 +8,7 @@ on:
     branches:
       - feature/maintenance-system
       - fix/visitor-account-disable-enable
+      - fix/26-12-16-activity-leaderboard-hardening
     paths:
       - "config.js"
       - "maintenance-client.js"
@@ -23,6 +24,7 @@ on:
       - "tests/test_visitor_password_minimum.py"
       - "tests/test_visitor_password_reset_compatibility.py"
       - "tests/test_activity_leaderboard_privacy.py"
+      - "tests/test_supabase_api_schema_exposure.py"
       - "supabase/candidate_sql/activity_public_leaderboard_view.sql"
       - "supabase/tests/functions/**"
       - "supabase/tests/sql/**"
