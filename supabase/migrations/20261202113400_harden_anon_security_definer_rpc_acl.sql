@@ -1,6 +1,6 @@
 -- Restrict SECURITY DEFINER RPCs that are intended for signed-in users.
--- Keep increment_download_count public because the published download page calls it
--- without a member session. Trigger functions are not RPC entry points.
+-- The published download page requires a member session before calling
+-- increment_download_count with a Bearer JWT. Trigger functions are not RPC entry points.
 
 DO $migration$
 DECLARE
@@ -36,6 +36,7 @@ BEGIN
         'close_my_support_ticket',
         'complete_growth_task',
         'create_cash_order',
+        'increment_download_count',
         'is_admin_user',
         'join_competition_waitlist',
         'record_growth_activity',
