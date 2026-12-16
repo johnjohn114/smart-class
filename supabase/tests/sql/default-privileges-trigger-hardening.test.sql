@@ -8,6 +8,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='supabase_admin') THEN CREATE ROLE supabase_admin NOLOGIN; END IF;
 END
 $roles$;
 
@@ -178,6 +179,17 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
   GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
 
+-- Model the separate platform-managed owner defaults. The candidate migration
+-- must not change these: it is intentionally scoped to application-owned
+-- postgres objects until Supabase platform ownership is reviewed.
+GRANT CREATE ON SCHEMA public TO supabase_admin;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
+  GRANT ALL ON TABLES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
+  GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
+
 -- Simulate pre-existing direct EXECUTE grants on trigger functions.
 GRANT EXECUTE ON FUNCTION public.assign_member_no_and_nickname() TO anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.check_competition_registration_rules() TO anon, authenticated, service_role;
@@ -220,6 +232,35 @@ BEGIN
   END IF;
 END
 $default_acl$;
+
+-- Verify the candidate migration did not silently rewrite platform-managed
+-- supabase_admin defaults. This is a scope assertion, not a claim that those
+-- defaults are safe or have been remediated.
+SET ROLE supabase_admin;
+CREATE TABLE public.supabase_admin_default_acl_probe(id integer);
+CREATE SEQUENCE public.supabase_admin_default_acl_probe_seq;
+CREATE FUNCTION public.supabase_admin_default_acl_probe_fn()
+RETURNS integer LANGUAGE sql AS 'SELECT 1';
+RESET ROLE;
+DO $platform_owner_acl$
+BEGIN
+  IF NOT has_table_privilege('anon','public.supabase_admin_default_acl_probe','SELECT')
+     OR NOT has_table_privilege('authenticated','public.supabase_admin_default_acl_probe','SELECT')
+     OR NOT has_table_privilege('service_role','public.supabase_admin_default_acl_probe','SELECT') THEN
+    RAISE EXCEPTION 'FAIL: platform-owner table defaults were unexpectedly changed';
+  END IF;
+  IF NOT has_sequence_privilege('anon','public.supabase_admin_default_acl_probe_seq','USAGE')
+     OR NOT has_sequence_privilege('authenticated','public.supabase_admin_default_acl_probe_seq','USAGE')
+     OR NOT has_sequence_privilege('service_role','public.supabase_admin_default_acl_probe_seq','USAGE') THEN
+    RAISE EXCEPTION 'FAIL: platform-owner sequence defaults were unexpectedly changed';
+  END IF;
+  IF NOT has_function_privilege('anon','public.supabase_admin_default_acl_probe_fn()','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.supabase_admin_default_acl_probe_fn()','EXECUTE')
+     OR NOT has_function_privilege('service_role','public.supabase_admin_default_acl_probe_fn()','EXECUTE') THEN
+    RAISE EXCEPTION 'FAIL: platform-owner function defaults were unexpectedly changed';
+  END IF;
+END
+$platform_owner_acl$;
 
 -- Existing admin profile must not be downgraded by a visitor-account event.
 INSERT INTO public.profiles(id,role) VALUES('00000000-0000-4000-8000-000000000001','admin');
