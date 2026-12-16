@@ -72,8 +72,14 @@ BEGIN
  IF NOT has_schema_privilege('anon','private','USAGE')
     OR NOT has_schema_privilege('authenticated','private','USAGE')
  THEN RAISE EXCEPTION 'public roles require private schema usage for the view projection'; END IF;
- IF has_schema_privilege('public','private','USAGE')
- THEN RAISE EXCEPTION 'PUBLIC must not have private schema usage'; END IF;
+ IF EXISTS (
+   SELECT 1
+   FROM pg_namespace n,
+        aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) acl
+   WHERE n.nspname='private'
+     AND acl.grantee=0
+     AND acl.privilege_type='USAGE'
+ ) THEN RAISE EXCEPTION 'PUBLIC must not have private schema usage'; END IF;
  IF NOT has_function_privilege('anon','private.activity_public_leaderboard_rows()','EXECUTE')
     OR NOT has_function_privilege('authenticated','private.activity_public_leaderboard_rows()','EXECUTE')
  THEN RAISE EXCEPTION 'public roles cannot execute the narrow leaderboard projection'; END IF;
