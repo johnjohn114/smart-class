@@ -63,6 +63,27 @@ BEGIN
               AND column_name IN ('user_id','late_count','no_show_count',
                                   'checkin_points','completion_points'))
  THEN RAISE EXCEPTION 'public leaderboard exposes a private/internal column'; END IF;
+ IF NOT coalesce((SELECT reloptions @> ARRAY['security_invoker=true']
+                  FROM pg_class WHERE oid='public.activity_public_leaderboard'::regclass),false)
+ THEN RAISE EXCEPTION 'public leaderboard must use security_invoker=true'; END IF;
+ IF NOT coalesce((SELECT reloptions @> ARRAY['security_barrier=true']
+                  FROM pg_class WHERE oid='public.activity_public_leaderboard'::regclass),false)
+ THEN RAISE EXCEPTION 'public leaderboard must use security_barrier=true'; END IF;
+ IF NOT has_schema_privilege('anon','private','USAGE')
+    OR NOT has_schema_privilege('authenticated','private','USAGE')
+ THEN RAISE EXCEPTION 'public roles require private schema usage for the view projection'; END IF;
+ IF has_schema_privilege('public','private','USAGE')
+ THEN RAISE EXCEPTION 'PUBLIC must not have private schema usage'; END IF;
+ IF NOT has_function_privilege('anon','private.activity_public_leaderboard_rows()','EXECUTE')
+    OR NOT has_function_privilege('authenticated','private.activity_public_leaderboard_rows()','EXECUTE')
+ THEN RAISE EXCEPTION 'public roles cannot execute the narrow leaderboard projection'; END IF;
+ IF (SELECT prosecdef FROM pg_proc WHERE oid='private.activity_public_leaderboard_rows()'::regprocedure) IS DISTINCT FROM true
+ THEN RAISE EXCEPTION 'leaderboard projection must be SECURITY DEFINER'; END IF;
+ IF (SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE oid='private.activity_public_leaderboard_rows()'::regprocedure) <> 'postgres'
+ THEN RAISE EXCEPTION 'leaderboard projection owner must be postgres'; END IF;
+ IF NOT coalesce((SELECT proconfig @> ARRAY['search_path=""']
+                  FROM pg_proc WHERE oid='private.activity_public_leaderboard_rows()'::regprocedure),false)
+ THEN RAISE EXCEPTION 'leaderboard projection must pin an empty search_path'; END IF;
 END
 $test$;
 
