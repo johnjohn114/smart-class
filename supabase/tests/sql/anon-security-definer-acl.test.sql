@@ -41,8 +41,6 @@ BEGIN
     END IF;
   END LOOP;
 
-  -- Download pages require a member session before calling this RPC.
-  -- It must remain available to authenticated/service_role but not anon.
   -- Trigger functions are invoked by table triggers and need no direct EXECUTE
   -- privilege for anon, authenticated, or service_role.
   FOREACH fn_signature IN ARRAY ARRAY[

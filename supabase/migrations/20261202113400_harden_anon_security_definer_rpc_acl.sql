@@ -1,7 +1,6 @@
 -- Restrict SECURITY DEFINER RPCs that are intended for signed-in users.
--- The published download page requires a member session before invoking
--- increment_download_count, so anonymous execution is not required.
--- Trigger functions are not RPC entry points.
+-- The published download page requires a member session before calling
+-- increment_download_count with a Bearer JWT. Trigger functions are not RPC entry points.
 
 DO $migration$
 DECLARE
