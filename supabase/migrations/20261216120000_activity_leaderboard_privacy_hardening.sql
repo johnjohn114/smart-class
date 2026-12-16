@@ -16,7 +16,7 @@ GRANT SELECT ON TABLE public.activity_member_stats
   TO authenticated, service_role;
 
 CREATE SCHEMA IF NOT EXISTS private;
-REVOKE ALL ON SCHEMA private FROM PUBLIC;
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated, service_role;
 GRANT USAGE ON SCHEMA private TO anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION private.activity_public_leaderboard_rows()
@@ -43,6 +43,9 @@ AS $function$
   LEFT JOIN public.profiles AS p ON p.id = a.user_id
   GROUP BY a.user_id;
 $function$;
+
+-- Keep the SECURITY DEFINER boundary under the trusted database owner.
+ALTER FUNCTION private.activity_public_leaderboard_rows() OWNER TO postgres;
 
 REVOKE ALL ON FUNCTION private.activity_public_leaderboard_rows()
   FROM PUBLIC, anon, authenticated, service_role;
