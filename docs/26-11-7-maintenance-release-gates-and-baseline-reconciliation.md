@@ -1,87 +1,111 @@
 # 26.11.7 維護系統：正式部署阻擋清單與資料庫基線對帳
 
-更新：2026-12-02
+更新：2026-12-16（唯讀盤點）
 
-## 目的
+## 目的與範圍
 
-本文件記錄可由 GitHub 修補的防護，以及必須在正式 Supabase 專案完成的人工/唯讀驗證。此文件不是正式資料庫 migration，也不得以它取代 schema dump。
+本文件記錄 repository/CI 層級的安全防護、正式 Supabase 的唯讀盤點，以及尚未解除的部署阻擋。本文件不是正式資料庫 migration，不得以它取代 production schema-only dump。
 
-## 已確認的正式環境事實（2026-12-02）
+本次文件更新只整理已取得的證據；不修改程式功能、不合併 PR、不執行 production SQL、不更改 Supabase Cloud 設定，也不建立付費資源。
 
-- Supabase 專案 ref：`fsoowongtavlsrwvzbze`
-- migration ledger 目前回報兩筆：
+## 已確認的正式環境事實（2026-12-16）
+
+Supabase project ref：`fsoowongtavlsrwvzbze`
+
+- PostgreSQL：17.11；專案健康狀態正常。
+- migration ledger 有三筆：
   - `20261201193143 / fix_profile_growth_protection`
   - `20261202003649 / growth_reward_admin_null_guard`
-- GitHub `main` 的 migration 目錄包含八個 SQL 檔案，其中至少一個已套用 migration 的版本/名稱與 repository 檔名不一致。
-- `public.is_admin()` 存在。
+  - `20261215225411 / visitor_account_self_read_policy`
+- Production public schema 有 44 張 tables；44/44 已啟用 RLS。
+- Public schema 有 99 policies、38 functions，其中 36 個為 SECURITY DEFINER。
 - `private` schema 尚不存在。
-- 五個 maintenance RPC 尚不存在。
-- 六張 maintenance tables 尚不存在。
-- 因此 maintenance migration 尚未安裝於 production。
+- `public.activity_public_leaderboard` 尚不存在。
+- `public.activity_member_stats` 的 reloptions 為 NULL，尚未設定 `security_invoker=true`。
+- 最近套用的 visitor self-read policy 已在 production 查到；使用者已完成訪客登入測試並回報正常。
 
-## 重要部署原則
+以上是 PostgreSQL catalog 的唯讀盤點，不是完整 schema parity 證明，也不能替代 schema-only dump。
 
-1. 不得直接執行 `supabase db push`。
+## Migration 與基線原則
+
+1. 不得直接對 production 執行 `supabase db push`。
 2. 不得手動插入或偽造 `supabase_migrations.schema_migrations` 紀錄。
-3. 不得只因 migration ledger 缺少檔案，就把既有 schema 當成空資料庫。
-4. 不得在未取得 production schema-only dump 並與 GitHub migrations 對帳前，產生「baseline migration」或標記舊 migration 已套用。
+3. 不得只因 ledger 缺少檔案，就把既有 production schema 當成空資料庫。
+4. 不得把 clean-database baseline migration 直接套用到已存在資料的 production。
 5. 不得建立付費 Supabase branch；使用本地/CI disposable PostgreSQL 17 測試。
+6. Windows 本機曾執行 `supabase db dump --remote`，但因缺少 Docker/Podman 失敗，輸出檔為 0 bytes。此檔不是有效 dump，不可作為對帳依據。
 
-## private schema 的 API 邊界
+Repository 已有一份 PostgreSQL 17 clean-database baseline/replay 測試（PR #60 的候選內容）；其用途是測試乾淨資料庫的重建順序，不代表已完成 production schema 匯出，也不可將 baseline replay 到 production。
 
-維護 migration 使用 `SECURITY INVOKER` RPC，因而對 authenticated role 授予 private table 的必要權限。這代表 `private` 絕不能加入 PostgREST/Data API Exposed schemas。
+Production 完整對帳仍需：
+1. 取得有效的 production schema-only dump（不含資料與 secrets）。
+2. 匯出並核對正式 migration ledger。
+3. 對照 production objects、repository migrations 與 baseline；釐清名稱/版本不同及既存物件。
+4. 在 disposable PostgreSQL 17 測試從空平台基礎開始的 migration replay，以及還原 production schema-only dump 後的相容性。
+5. 只有在差異、資料保留與回復方式均清楚後，才提出獨立 production migration 計畫。
 
-Repository 的 `supabase/config.toml` 現在明確只列出 `public` 和 `graphql_public`。CI 會驗證 `private` 不在清單內，PostgREST 整合測試也必須只載入 `public`。
+## Private schema 與 Data API 邊界
 
-**Cloud 專案仍需在 Supabase Dashboard 的 API settings 確認 Exposed schemas 不包含 `private`。** 本地 `config.toml` 不會自動證明 Cloud Dashboard 設定已同步；未確認前不得部署 maintenance migration。
+PR #54 的 maintenance design 使用六張 private tables：
 
-## Migration 基線對帳程序（必須先完成）
+1. `private.maintenance_scopes`
+2. `private.maintenance_events`
+3. `private.maintenance_event_private_notes`
+4. `private.maintenance_event_scopes`
+5. `private.maintenance_audit_logs`
+6. `private.maintenance_idempotency`
 
-1. 從正式專案取得 schema-only dump（不包含資料、不包含 secrets）。
-2. 匯出正式 migration ledger。
-3. 對照每個 GitHub migration 的版本、名稱、物件建立/變更內容。
-4. 對每個 ledger row 找到唯一對應的 SQL；版本或名稱不一致時，先查明其來源，不得猜測。
-5. 找出 repository migrations 未涵蓋、但 production 已存在的 schema objects。
-6. 由對帳結果建立可重建的 baseline/reconciliation 設計，先在全新 disposable PostgreSQL 17 測試，再在另一個 disposable database 還原 production schema-only dump 測試。
-7. 兩套測試都成功、且無破壞既有資料的差異後，才可提出獨立的 production migration 計畫。
+此六表設計與早期四表草案不同；早期文件中的 `maintenance_state` 等四表不是目前 PR #54 migration 的部署規格。不得把舊四表 SQL 當成目前 migration 執行。
 
-目前缺少正式 schema-only dump，因此步驟 1 尚未完成；後續 baseline 不能安全地由模型猜造。
+PR #54 的 repository config/CI 對 API exposed schemas 有限制，但 Cloud Dashboard 是獨立設定。部署前仍須由專案管理員在 Supabase Dashboard 確認 Exposed schemas 不包含 `private`；目前尚未取得本次 Dashboard 即時確認，因此維持阻擋。
 
-## 公開活動排行榜的資料最小化
+## Security Advisor（2026-12-16 唯讀結果）
 
-公開活動排行榜只提供三個欄位：暱稱、出席場次、活動積分。每位會員的遲到次數與未到次數不再對外公開；會員本人仍可在登入後透過受 RLS 保護的 `activity_member_stats` 查看自己的完整統計。
+最新 Advisor 顯示：
+- 1 項 `activity_member_stats` SECURITY DEFINER view finding。
+- 26 項 anon 可執行 SECURITY DEFINER function warnings。
+- 29 項 authenticated 可執行 SECURITY DEFINER function warnings。
+- `member_no_counter`、`visitor_profiles` 兩項 RLS-enabled tables without policies findings。
+- Auth leaked-password protection warning。
 
-前端只呼叫 `activity_public_leaderboard`。不再回退讀取舊的 `activity_member_stats` 公開端點；若新 view 尚未部署、API schema cache 尚未更新或權限設定錯誤，頁面會顯示可重試的錯誤訊息，而不是靜默呈現空排行榜。
+警示需要結合函式本體、角色驗證與實際資料路徑判斷；不能單憑 Advisor 數量認定可利用，也不能為了清零而批次撤銷權限。
 
-## Security Advisor 既存項目
+PR #54 候選 ACL migration 的目標是限制管理 RPC、會員 RPC 與 trigger-only functions 的直接 EXECUTE 權限。尚未部署 production，因此不能宣稱上述 anon warnings 已修復。Authenticated warnings 也不代表應一律撤權；管理功能仍需 authenticated 角色呼叫並在函式內驗證管理員。
 
-下列項目不是 maintenance migration 本身已證實的漏洞，必須按物件逐一審核，不能一律撤銷權限：
+## 活動統計與公開排行榜設計待整合
 
-- `public.activity_member_stats` SECURITY DEFINER view：先確認候選 hardening SQL、欄位可見性與現有頁面相容性，再於隔離資料庫測試。
-- anon 可執行 SECURITY DEFINER functions：逐一檢查函式定義、呼叫來源與預期公開行為，再決定是否 revoke。
-- authenticated 可執行 SECURITY DEFINER functions：逐一檢查管理員授權、RLS 與是否可操作任意 user id。
-- Auth leaked-password protection：由專案管理員在 Supabase Auth 設定中確認並啟用；這是雲端設定，不是 SQL migration。
+Production 目前仍是舊狀態：`activity_member_stats` 尚未設 `security_invoker=true`，公開排行榜 view 不存在。
 
-禁止為了讓 Advisor 警告數量歸零而批次撤銷所有函式權限，這可能破壞登入、報名、成長系統或管理功能。
+PR #54 的候選 migration 將公開排行榜設計為三欄（`nickname`、`attended_count`、`activity_points`）的 owner-privileged view，並以最小欄位輸出及 `security_barrier` 限縮資料。
 
-## Maintenance SQL 的部署前驗證
+另有 PR #60 候選 migration 採用 private helper function + `security_invoker=true` public view 的不同架構。兩者是競爭中的設計，尚未完成最後整合與 production 部署決策；不得把兩套 migration 都套用，也不得在未驗證 view 呼叫 private helper 的 schema/function 權限前宣稱其中一套已定案。
 
-CI 必須保留並執行：
+## PR #54 repository/CI 狀態（2026-12-16）
 
-- PostgreSQL 17 隔離測試。
-- GoTrue 簽發 JWT + PostgREST 整合測試。
-- 非管理員不能讀取管理事件/內部備註或呼叫管理 RPC。
-- 公開 API 僅能取得當前啟用的公開維護狀態。
-- 排程衝突、同時建立/修改/排程、版本衝突及 idempotency 重放測試。
-- 稽核紀錄 UPDATE/DELETE/TRUNCATE 阻擋測試。
-- PostgREST schema 清單不得包含 `private`。
+- PR #54 仍為 open、未合併；分支已同步最新 main（當時檢查為 0 behind、37 ahead），GitHub 回報 mergeable。
+- 最新已核對的 PR head：`a832db74bbd981f9aa78d5abaafbcdf2f8a324f6`。
+- `Maintenance Edge Function Checks`：4/4 jobs success。
+- `Notification Page Checks`：2/2 jobs success。
+- 以上只代表該 head 的 CI 通過，不代表 production migration 已部署或 production 安全問題已解決。
+
+## 尚未解除的正式環境部署阻擋
+
+1. **有效 schema-only dump 尚未取得。** Docker/Podman 缺失造成 CLI dump 為 0 bytes；catalog inventory 不能取代完整 dump。
+2. **Cloud API Exposed schemas 尚待人工確認。** 必須確認 `private` 不在 exposed schemas。
+3. **Auth leaked-password protection 尚待 Cloud Auth 設定確認/啟用。**
+4. **Production migration reconciliation 尚未完成。** 目前只有 catalog inventory，不能宣稱完整 schema parity。
+5. **排行榜架構仍需整合。** PR #54 owner-privileged view 與 PR #60 private-helper/security-invoker view 不可重複部署。
+6. **Idempotency retention/cleanup policy 尚未定義。** 在保留期限與清理規則決定前，不安排清理排程。
+7. **Production Advisor findings 尚未由候選 migration 修復。** PR #54 未合併、未部署，仍維持 NO-GO。
 
 ## 明確未做的事
 
 - 沒有對 production 執行 SQL。
-- 沒有更改 production migration ledger。
-- 沒有部署 Edge Functions。
-- 沒有更改 Supabase Dashboard 的 API/Auth 設定。
-- 沒有將既存 Security Advisor 警告宣稱為已修復。
+- 沒有修改 production migration ledger 或正式資料。
+- 沒有部署 maintenance tables、RPC 或 Edge Functions。
+- 沒有更改 Supabase Cloud Dashboard 的 API/Auth 設定。
+- 沒有執行 `db push` 或將 clean-database baseline 套用至 production。
+- 沒有建立付費資源。
+- 沒有合併 PR #54。
 
-本 PR 只增加 repository 的安全設定與 CI 防護；production 解鎖必須等 schema-only dump 對帳及 Cloud 設定確認。
+**目前結論：** repository/CI 層級檢查通過；production migration/deployment 仍為 NO-GO，直到上述阻擋逐項解除並完成獨立部署審查。
