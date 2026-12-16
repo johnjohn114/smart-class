@@ -15,7 +15,25 @@
 
 The application migration history is in `supabase_migrations.schema_migrations`. This is distinct from Auth, Realtime, and Storage service-internal migration records.
 
-## 2. Current structural snapshot
+## 1A. 2026-12-16 production refresh (read-only)
+
+The following is the latest read-only catalog and migration-ledger refresh completed on 2026-12-16. It supersedes the **current-state** counts below, while preserving the original 2026-12-15 capture as historical evidence.
+
+- Production application migration ledger now contains exactly three entries:
+  - `20261201193143 fix_profile_growth_protection`
+  - `20261202003649 growth_reward_admin_null_guard`
+  - `20261215225411 visitor_account_self_read_policy`
+- Public ordinary/partitioned tables: 44; RLS enabled: 44/44.
+- Public RLS policies: 99 (the 2026-12-15 capture below recorded 98).
+- Public functions: 38; SECURITY DEFINER functions: 36.
+- `private` schema: absent.
+- `public.activity_public_leaderboard`: absent.
+- `public.activity_member_stats`: present; `reloptions` remains NULL, so `security_invoker=true` is not enabled.
+- The visitor self-read policy is present alongside the existing admin-read policy. It is a row-level SELECT policy for `authenticated` using `id = (SELECT auth.uid())`; it limits access to the caller's own row, but does not restrict columns within that row. The four existing visitor accounts were verified enabled, and the user confirmed visitor login/permissions worked after the policy was applied.
+
+Repository migration file `202612150001_visitor_account_self_read_policy.sql` is represented in Production by ledger version `20261215225411 visitor_account_self_read_policy`. The filename/version difference is recorded explicitly; do not invent or rewrite migration history.
+
+## 2. Structural snapshot at original capture (2026-12-15)
 
 | Area | Observed Production state |
 |---|---:|
@@ -60,6 +78,7 @@ Classification uses both the live structural snapshot and the migration list. **
 | `20261117121103_maintenance_system_initial.sql` | No `private` schema and no maintenance tables/views found. | Not present in Production. | Do not apply yet. First select one design and align schema, RPC, Edge Functions, and frontend. |
 | `202611300001_fix_profile_growth_protection.sql` | The corresponding protection logic is present and the application ledger contains `20261201193143 fix_profile_growth_protection`, not this repository filename/version. | Logic appears represented under a different ledger identity. | Do not replay. Preserve the existing ledger entry; investigate source/commit provenance if required. |
 | `20261202003649_growth_reward_admin_null_guard.sql` | Exact version/name is in the application migration list; ledger stores its SQL statements. | Recorded as applied. | Do not rerun. |
+| `202612150001_visitor_account_self_read_policy.sql` | Latest 2026-12-16 ledger contains `20261215225411 visitor_account_self_read_policy`; the visitor self-read policy is present alongside the admin-read policy. | Applied and verified; repository filename differs from the ledger version. | Do not rerun. The policy permits authenticated visitors to SELECT their own row (all columns on that row). |
 | `202612120001_visitor_account_disable_enable.sql` | `visitor_accounts` and `visitor_profiles` exist with active-state columns; only `ensure_visitor_profile()` matched the narrow visitor-function name search. No matching ledger entry. | Some related schema exists; migration execution provenance and exact function/trigger state are unverified. | Do not rerun. Inspect full migration definitions and object contracts before classifying further. |
 | `202612130001_visitor_secdef_rpc_active_guard.sql` | No matching ledger entry; current inventory did not establish whether all target function bodies match this migration. | Unknown / not proven applied. | Do not run until function definitions and callers are compared line by line. |
 | PR #60 `20261030000000_public_schema_baseline.sql` | 44 public tables and other snapshot objects already exist. Baseline is intended for a clean disposable PostgreSQL replay. | Test baseline only; not a Production upgrade migration. | Never push this baseline onto the populated Production schema. |
