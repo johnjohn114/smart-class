@@ -5,10 +5,15 @@ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticator') THEN CREATE ROLE authenticator NOINHERIT LOGIN PASSWORD 'authenticator'; END IF;
 END $$;
+GRANT anon, authenticated TO authenticator;
 CREATE SCHEMA auth;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
- SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+ SELECT NULLIF(COALESCE(
+   NULLIF(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
+   NULLIF(current_setting('request.jwt.claim.sub',true),'')
+ ),'')::uuid
 $$;
 GRANT USAGE ON SCHEMA auth TO anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION auth.uid() TO anon,authenticated,service_role;
@@ -39,7 +44,7 @@ CREATE POLICY profiles_self_or_admin_select ON public.profiles FOR SELECT TO aut
 USING (id=auth.uid() OR public.is_admin());
 CREATE POLICY attendance_self_or_admin_select ON public.competition_attendance FOR SELECT TO authenticated
 USING (user_id=auth.uid() OR public.is_admin());
-GRANT USAGE ON SCHEMA public TO anon,authenticated,service_role;
+GRANT USAGE ON SCHEMA public TO anon,authenticated,service_role,authenticator;
 GRANT SELECT ON public.profiles,public.competition_attendance TO authenticated,service_role;
 CREATE VIEW public.activity_member_stats AS
 SELECT a.user_id,max(coalesce(p.nickname,a.user_id::text)) AS nickname,
