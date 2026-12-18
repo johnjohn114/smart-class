@@ -16,38 +16,43 @@ CREATE OR REPLACE FUNCTION public.admin_delete_growth_reward(p_reward_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = ''
 AS $function$
-declare
+DECLARE
   n integer := 0;
   caller_role text;
-begin
-  select role into caller_role from public.profiles where id = auth.uid() limit 1;
-  if auth.uid() is null or caller_role is distinct from 'admin' then
-    raise exception '只有管理員可以刪除獎勵';
-  end if;
+BEGIN
+  SELECT p.role INTO caller_role
+  FROM public.profiles AS p
+  WHERE p.id = auth.uid()
+  LIMIT 1;
 
-  if not exists(select 1 from public.growth_rewards where id = p_reward_id) then
-    raise exception '找不到這個獎勵';
-  end if;
+  IF auth.uid() IS NULL OR caller_role IS DISTINCT FROM 'admin' THEN
+    RAISE EXCEPTION '只有管理員可以刪除獎勵';
+  END IF;
 
-  select count(*) into n
-  from public.growth_reward_redemptions
-  where reward_id = p_reward_id;
+  IF NOT EXISTS (SELECT 1 FROM public.growth_rewards AS gr WHERE gr.id = p_reward_id) THEN
+    RAISE EXCEPTION '找不到這個獎勵';
+  END IF;
 
-  if n > 0 then
-    update public.growth_rewards
-    set enabled = false, updated_at = now()
-    where id = p_reward_id;
-    return jsonb_build_object('success', true, 'action', 'disabled', 'redemptions', n);
-  end if;
+  SELECT count(*) INTO n
+  FROM public.growth_reward_redemptions AS grr
+  WHERE grr.reward_id = p_reward_id;
 
-  delete from public.growth_rewards where id = p_reward_id;
-  if not found then
-    raise exception '獎勵刪除失敗';
-  end if;
-  return jsonb_build_object('success', true, 'action', 'deleted', 'redemptions', 0);
-end;
+  IF n > 0 THEN
+    UPDATE public.growth_rewards
+    SET enabled = false, updated_at = pg_catalog.now()
+    WHERE id = p_reward_id;
+    RETURN pg_catalog.jsonb_build_object('success', true, 'action', 'disabled', 'redemptions', n);
+  END IF;
+
+  DELETE FROM public.growth_rewards WHERE id = p_reward_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '獎勵刪除失敗';
+  END IF;
+
+  RETURN pg_catalog.jsonb_build_object('success', true, 'action', 'deleted', 'redemptions', 0);
+END;
 $function$;
 
 
@@ -55,33 +60,82 @@ CREATE OR REPLACE FUNCTION public.admin_upsert_growth_reward(p_reward_id uuid, p
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = ''
 AS $function$
-declare
+DECLARE
   caller_role text;
-  row_data public.growth_rewards%rowtype;
-begin
-  select role into caller_role from public.profiles where id=auth.uid() limit 1;
-  if auth.uid() is null or caller_role is distinct from 'admin' then raise exception '只有管理員可以管理獎勵'; end if;
-  if coalesce(trim(p_code),'')='' then raise exception '獎勵代碼不可空白'; end if;
-  if coalesce(trim(p_title),'')='' then raise exception '獎勵名稱不可空白'; end if;
-  if p_point_cost is null or p_point_cost < 1 then raise exception '所需積分必須大於 0'; end if;
-  if p_user_limit is not null and p_user_limit < 1 then raise exception '每人兌換上限必須大於 0'; end if;
-  if p_total_limit is not null and p_total_limit < 1 then raise exception '總兌換上限必須大於 0'; end if;
-  if p_coupon_expires_days is not null and p_coupon_expires_days < 1 then raise exception '優惠券有效天數必須大於 0'; end if;
-  if p_available_from is not null and p_available_until is not null and p_available_from >= p_available_until then raise exception '開始時間必須早於結束時間'; end if;
-  if p_reward_id is null then
-    insert into public.growth_rewards(code,title,description,icon,category,reward_type,point_cost,min_level,required_achievement_id,user_limit,total_limit,coupon_title,coupon_description,coupon_discount,coupon_expires_days,available_from,available_until,sort_order,enabled)
-    values(p_code,p_title,p_description,p_icon,p_category,'coupon',p_point_cost,p_min_level,p_required_achievement_id,p_user_limit,p_total_limit,p_coupon_title,p_coupon_description,p_coupon_discount,p_coupon_expires_days,p_available_from,p_available_until,p_sort_order,p_enabled)
-    returning * into row_data;
-  else
-    update public.growth_rewards set
-      code=p_code,title=p_title,description=p_description,icon=p_icon,category=p_category,reward_type='coupon',point_cost=p_point_cost,min_level=p_min_level,required_achievement_id=p_required_achievement_id,user_limit=p_user_limit,total_limit=p_total_limit,coupon_title=p_coupon_title,coupon_description=p_coupon_description,coupon_discount=p_coupon_discount,coupon_expires_days=p_coupon_expires_days,available_from=p_available_from,available_until=p_available_until,sort_order=p_sort_order,enabled=p_enabled,updated_at=now()
-    where id=p_reward_id returning * into row_data;
-    if row_data.id is null then raise exception '找不到這個獎勵'; end if;
-  end if;
-  return jsonb_build_object('success',true,'id',row_data.id,'action',case when p_reward_id is null then 'created' else 'updated' end);
-end;
+  row_data public.growth_rewards%ROWTYPE;
+BEGIN
+  SELECT p.role INTO caller_role
+  FROM public.profiles AS p
+  WHERE p.id = auth.uid()
+  LIMIT 1;
+
+  IF auth.uid() IS NULL OR caller_role IS DISTINCT FROM 'admin' THEN
+    RAISE EXCEPTION '只有管理員可以管理獎勵';
+  END IF;
+
+  IF coalesce(pg_catalog.btrim(p_code), '') = '' THEN
+    RAISE EXCEPTION '獎勵代碼不可空白';
+  END IF;
+  IF coalesce(pg_catalog.btrim(p_title), '') = '' THEN
+    RAISE EXCEPTION '獎勵名稱不可空白';
+  END IF;
+  IF p_point_cost IS NULL OR p_point_cost < 1 THEN
+    RAISE EXCEPTION '所需積分必須大於 0';
+  END IF;
+  IF p_user_limit IS NOT NULL AND p_user_limit < 1 THEN
+    RAISE EXCEPTION '每人兌換上限必須大於 0';
+  END IF;
+  IF p_total_limit IS NOT NULL AND p_total_limit < 1 THEN
+    RAISE EXCEPTION '總兌換上限必須大於 0';
+  END IF;
+  IF p_coupon_expires_days IS NOT NULL AND p_coupon_expires_days < 1 THEN
+    RAISE EXCEPTION '優惠券有效天數必須大於 0';
+  END IF;
+  IF p_available_from IS NOT NULL AND p_available_until IS NOT NULL
+     AND p_available_from >= p_available_until THEN
+    RAISE EXCEPTION '開始時間必須早於結束時間';
+  END IF;
+
+  IF p_reward_id IS NULL THEN
+    INSERT INTO public.growth_rewards (
+      code, title, description, icon, category, reward_type, point_cost,
+      min_level, required_achievement_id, user_limit, total_limit,
+      coupon_title, coupon_description, coupon_discount, coupon_expires_days,
+      available_from, available_until, sort_order, enabled
+    ) VALUES (
+      p_code, p_title, p_description, p_icon, p_category, 'coupon',
+      p_point_cost, p_min_level, p_required_achievement_id, p_user_limit,
+      p_total_limit, p_coupon_title, p_coupon_description, p_coupon_discount,
+      p_coupon_expires_days, p_available_from, p_available_until, p_sort_order,
+      p_enabled
+    ) RETURNING * INTO row_data;
+  ELSE
+    UPDATE public.growth_rewards
+    SET code = p_code, title = p_title, description = p_description,
+        icon = p_icon, category = p_category, reward_type = 'coupon',
+        point_cost = p_point_cost, min_level = p_min_level,
+        required_achievement_id = p_required_achievement_id,
+        user_limit = p_user_limit, total_limit = p_total_limit,
+        coupon_title = p_coupon_title, coupon_description = p_coupon_description,
+        coupon_discount = p_coupon_discount, coupon_expires_days = p_coupon_expires_days,
+        available_from = p_available_from, available_until = p_available_until,
+        sort_order = p_sort_order, enabled = p_enabled,
+        updated_at = pg_catalog.now()
+    WHERE id = p_reward_id
+    RETURNING * INTO row_data;
+
+    IF row_data.id IS NULL THEN
+      RAISE EXCEPTION '找不到這個獎勵';
+    END IF;
+  END IF;
+
+  RETURN pg_catalog.jsonb_build_object(
+    'success', true, 'id', row_data.id,
+    'action', CASE WHEN p_reward_id IS NULL THEN 'created' ELSE 'updated' END
+  );
+END;
 $function$;
 
 
