@@ -84,9 +84,17 @@ EXCEPTION WHEN invalid_text_representation OR invalid_datetime_format THEN NULL;
 EXCEPTION WHEN invalid_text_representation OR invalid_datetime_format THEN NULL;
 EXCEPTION WHEN invalid_text_representation OR invalid_datetime_format THEN NULL;
 EXCEPTION WHEN invalid_text_representation OR invalid_datetime_format THEN NULL;
-REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA private FROM PUBLIC, anon, authenticated;
-REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA private FROM PUBLIC, anon, authenticated;
-REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA private FROM PUBLIC, anon, authenticated;
+CREATE SCHEMA IF NOT EXISTS private AUTHORIZATION postgres;
+PRECONDITION_FAILED: private schema must be owned by postgres;
+PRECONDITION_FAILED: maintenance objects already exist; reconcile before applying;
+REVOKE ALL PRIVILEGES ON TABLE
+  private.maintenance_scopes,
+  private.maintenance_events,
+  private.maintenance_event_private_notes,
+  private.maintenance_event_scopes,
+  private.maintenance_audit_logs,
+  private.maintenance_idempotency
+FROM PUBLIC, anon, authenticated;
 GRANT SELECT (id,title,message,is_global,status,starts_at,ends_at) ON private.maintenance_events TO anon;
 """
 )
@@ -195,12 +203,21 @@ class MaintenanceSqlDraftStaticTests(unittest.TestCase):
         result = inspect_sql(broken)
         self.assertFalse(result["site_core_conflicts_with_all_scopes"])
 
-    def test_missing_private_privilege_reset_is_detected(self):
-        result = inspect_sql(GOOD.replace(
-            "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA private FROM PUBLIC, anon, authenticated;",
-            ""
-        ))
-        self.assertFalse(result["private_object_privileges_reset"])
+    def test_private_schema_can_be_reused_without_touching_other_objects(self):
+        result = inspect_sql(GOOD)
+        self.assertTrue(result["private_schema_reused_safely"])
+        self.assertTrue(result["maintenance_table_privileges_reset"])
+
+        broken = GOOD.replace(
+            "CREATE SCHEMA IF NOT EXISTS private AUTHORIZATION postgres;", ""
+        )
+        result = inspect_sql(broken)
+        self.assertFalse(result["private_schema_reused_safely"])
+
+    def test_broad_private_function_acl_reset_is_rejected(self):
+        broad = GOOD + "\\nREVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA private FROM PUBLIC, anon, authenticated;"
+        result = inspect_sql(broad)
+        self.assertFalse(result["maintenance_table_privileges_reset"])
 
     def test_server_side_idempotency_hash_is_required(self):
         result = inspect_sql(GOOD)
