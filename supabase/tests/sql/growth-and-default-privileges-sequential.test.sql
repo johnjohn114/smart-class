@@ -288,7 +288,7 @@ $five_trigger_acl$;
 
 -- Apply the new protected-profile fix only after the existing fixture has
 -- created the real growth functions, profiles, and competition triggers.
-\ir ../../migrations/202611300001_fix_profile_growth_protection.sql
+\ir ../../migrations/20261201193143_fix_profile_growth_protection.sql
 
 CREATE TRIGGER ci_protect_profile_fields
 BEFORE UPDATE ON public.profiles
