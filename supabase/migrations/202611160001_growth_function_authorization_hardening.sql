@@ -1,6 +1,51 @@
 -- Growth RPC authorization hardening.
 -- Definitions copied from the live catalog and reviewed on 2026-11-16.
 -- This file is for isolated verification first; never auto-apply to production.
+-- Growth RPC authorization hardening.
+-- Definitions copied from the live catalog and reviewed on 2026-11-16.
+-- This file is for isolated verification first; never auto-apply to production.
+-- This historical migration was captured before later production hardening.
+-- Refuse to overwrite newer guarded definitions; reconcile them explicitly.
+DO $preflight$
+DECLARE
+  v_config text[];
+  v_definition text;
+BEGIN
+  IF pg_catalog.to_regprocedure('public.admin_delete_growth_reward(uuid)') IS NOT NULL THEN
+    SELECT proconfig, pg_catalog.pg_get_functiondef(oid)
+      INTO v_config, v_definition
+    FROM pg_catalog.pg_proc
+    WHERE oid = 'public.admin_delete_growth_reward(uuid)'::regprocedure;
+    IF coalesce(v_config @> ARRAY['search_path=""'], false)
+       AND v_definition ILIKE '%caller_role IS DISTINCT FROM ''admin''%' THEN
+      RAISE EXCEPTION 'PRECONDITION_FAILED: admin_delete_growth_reward already has newer hardening; reconcile before applying historical migration';
+    END IF;
+  END IF;
+
+  IF pg_catalog.to_regprocedure('public.admin_upsert_growth_reward(uuid,text,text,text,text,text,integer,text,uuid,integer,integer,text,text,text,integer,timestamptz,timestamptz,integer,boolean)') IS NOT NULL THEN
+    SELECT proconfig, pg_catalog.pg_get_functiondef(oid)
+      INTO v_config, v_definition
+    FROM pg_catalog.pg_proc
+    WHERE oid = 'public.admin_upsert_growth_reward(uuid,text,text,text,text,text,integer,text,uuid,integer,integer,text,text,text,integer,timestamptz,timestamptz,integer,boolean)'::regprocedure;
+    IF coalesce(v_config @> ARRAY['search_path=""'], false)
+       AND v_definition ILIKE '%caller_role IS DISTINCT FROM ''admin''%' THEN
+      RAISE EXCEPTION 'PRECONDITION_FAILED: admin_upsert_growth_reward already has newer hardening; reconcile before applying historical migration';
+    END IF;
+  END IF;
+
+  IF pg_catalog.to_regprocedure('public.refresh_growth_level(uuid)') IS NOT NULL THEN
+    SELECT proconfig, pg_catalog.pg_get_functiondef(oid)
+      INTO v_config, v_definition
+    FROM pg_catalog.pg_proc
+    WHERE oid = 'public.refresh_growth_level(uuid)'::regprocedure;
+    IF coalesce(v_config @> ARRAY['search_path=""'], false)
+       AND v_definition ILIKE '%auth.uid() IS DISTINCT FROM p_user_id%' THEN
+      RAISE EXCEPTION 'PRECONDITION_FAILED: refresh_growth_level already has newer authorization hardening; reconcile before applying historical migration';
+    END IF;
+  END IF;
+END
+$preflight$;
+
 BEGIN;
 
 -- PostgreSQL grants EXECUTE to PUBLIC on new functions by default. The live
