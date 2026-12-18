@@ -293,6 +293,31 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
 
 \ir ../../migrations/202611160001_growth_function_authorization_hardening.sql
 
+DO $admin_growth_search_path$
+DECLARE
+  signature text;
+  config text[];
+  definition text;
+BEGIN
+  FOREACH signature IN ARRAY ARRAY[
+    'public.admin_delete_growth_reward(uuid)',
+    'public.admin_upsert_growth_reward(uuid,text,text,text,text,text,integer,text,uuid,integer,integer,text,text,text,integer,timestamptz,timestamptz,integer,boolean)'
+  ] LOOP
+    SELECT p.proconfig, pg_get_functiondef(p.oid)
+      INTO config, definition
+    FROM pg_proc p
+    WHERE p.oid = signature::regprocedure;
+    IF NOT coalesce(config @> ARRAY['search_path=""'], false) THEN
+      RAISE EXCEPTION 'FAIL: % must retain an empty search_path', signature;
+    END IF;
+    IF definition NOT ILIKE '%caller_role IS DISTINCT FROM ''admin''%' THEN
+      RAISE EXCEPTION 'FAIL: % must reject null/non-admin roles', signature;
+    END IF;
+  END LOOP;
+END
+$admin_growth_search_path$;
+
+
 -- A SECURITY DEFINER function created after the migration must not become a
 -- callable API endpoint through either PUBLIC or schema-specific defaults.
 CREATE FUNCTION public.ci_future_security_definer()
