@@ -8,6 +8,7 @@ on:
     branches:
       - feature/maintenance-system
       - fix/visitor-account-disable-enable
+      - fix/26-12-18-migration-compatibility-repair
     paths:
       - "config.js"
       - "maintenance-client.js"
@@ -22,6 +23,10 @@ on:
       - "supabase/functions/**"
       - "tests/test_visitor_password_minimum.py"
       - "tests/test_visitor_password_reset_compatibility.py"
+      - "tests/test_visitor_account_activation.py"
+      - "tests/test_growth_reward_admin_null_guard.py"
+      - "tests/test_verify_maintenance_sql_draft.py"
+      - "scripts/verify_maintenance_sql_draft.py"
       - "tests/test_activity_leaderboard_privacy.py"
       - "supabase/candidate_sql/activity_public_leaderboard_view.sql"
       - "supabase/tests/functions/**"
@@ -31,6 +36,12 @@ on:
       - "supabase/sql/**"
       - "supabase/migrations/**"
       - "supabase/tests/sql/growth-function-authorization.test.sql"
+      - "supabase/migrations/202611160001_growth_function_authorization_hardening.sql"
+      - "supabase/migrations/20261117121103_maintenance_system_initial.sql"
+      - "supabase/migrations/202612120001_visitor_account_disable_enable.sql"
+      - "supabase/migrations/202611160001_growth_function_authorization_hardening.sql"
+      - "supabase/migrations/20261117121103_maintenance_system_initial.sql"
+      - "supabase/migrations/202612120001_visitor_account_disable_enable.sql"
       - ".github/workflows/maintenance-edge-functions.yml"
   pull_request:
     paths:
