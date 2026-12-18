@@ -79,12 +79,17 @@ def inspect_sql(sql: str) -> dict[str, bool]:
         and "jsonb_typeof(p_request->'ends_at') IS DISTINCT FROM 'string'" in update_body
         and update_body.count(timezone_marker) >= 2
     )
-    checks["private_object_privileges_reset"] = all(
-        marker in sql for marker in (
-            "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA private FROM PUBLIC, anon, authenticated;",
-            "REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA private FROM PUBLIC, anon, authenticated;",
-            "REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA private FROM PUBLIC, anon, authenticated;",
-        )
+    checks["private_schema_reused_safely"] = (
+        "CREATE SCHEMA IF NOT EXISTS private AUTHORIZATION postgres;" in sql
+        and "PRECONDITION_FAILED: private schema must be owned by postgres" in sql
+        and "PRECONDITION_FAILED: maintenance objects already exist; reconcile before applying" in sql
+    )
+    checks["maintenance_table_privileges_reset"] = (
+        "REVOKE ALL PRIVILEGES ON TABLE" in sql
+        and all(f"private.{table}" in sql for table in TABLES)
+        and "FROM PUBLIC, anon, authenticated;" in sql
+        and "ON ALL FUNCTIONS IN SCHEMA private" not in sql
+        and "ON ALL TABLES IN SCHEMA private" not in sql
     )
 
     checks["no_service_role_grants"] = not bool(
