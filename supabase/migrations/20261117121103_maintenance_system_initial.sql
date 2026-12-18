@@ -9,8 +9,22 @@ BEGIN
   IF pg_catalog.to_regprocedure('public.is_admin()') IS NULL THEN
     RAISE EXCEPTION 'PRECONDITION_FAILED: public.is_admin() is required';
   END IF;
-  IF EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'private') THEN
-    RAISE EXCEPTION 'PRECONDITION_FAILED: private schema already exists; inspect it before applying this migration';
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_namespace
+    WHERE nspname = 'private'
+      AND pg_catalog.pg_get_userbyid(nspowner) <> 'postgres'
+  ) THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: private schema must be owned by postgres';
+  END IF;
+  IF pg_catalog.to_regclass('private.maintenance_scopes') IS NOT NULL
+     OR pg_catalog.to_regclass('private.maintenance_events') IS NOT NULL
+     OR pg_catalog.to_regclass('private.maintenance_event_private_notes') IS NOT NULL
+     OR pg_catalog.to_regclass('private.maintenance_event_scopes') IS NOT NULL
+     OR pg_catalog.to_regclass('private.maintenance_audit_logs') IS NOT NULL
+     OR pg_catalog.to_regclass('private.maintenance_idempotency') IS NOT NULL
+     OR pg_catalog.to_regprocedure('private.maintenance_set_updated_at()') IS NOT NULL
+     OR pg_catalog.to_regprocedure('private.maintenance_reject_audit_mutation()') IS NOT NULL THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: maintenance objects already exist; reconcile before applying';
   END IF;
   IF pg_catalog.to_regprocedure('public.maintenance_status_public(jsonb)') IS NOT NULL
      OR pg_catalog.to_regprocedure('public.maintenance_admin_list(jsonb)') IS NOT NULL
@@ -22,7 +36,7 @@ BEGIN
 END
 $preflight$;
 
-CREATE SCHEMA private;
+CREATE SCHEMA IF NOT EXISTS private AUTHORIZATION postgres;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
 GRANT USAGE ON SCHEMA private TO anon, authenticated;
 
@@ -172,11 +186,16 @@ CREATE POLICY maintenance_idempotency_admin_insert
   ON private.maintenance_idempotency FOR INSERT TO authenticated
   WITH CHECK (auth.uid() IS NOT NULL AND actor_id = auth.uid() AND public.is_admin());
 
--- Reset object-level privileges before applying the explicit least-privilege grants below.
--- This is scoped to the newly-created private schema and avoids inheriting broader grants.
-REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA private FROM PUBLIC, anon, authenticated;
-REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA private FROM PUBLIC, anon, authenticated;
-REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA private FROM PUBLIC, anon, authenticated;
+-- Reset privileges only on maintenance-owned tables. Other private-schema
+-- objects (for example the activity leaderboard projection) must keep their ACLs.
+REVOKE ALL PRIVILEGES ON TABLE
+  private.maintenance_scopes,
+  private.maintenance_events,
+  private.maintenance_event_private_notes,
+  private.maintenance_event_scopes,
+  private.maintenance_audit_logs,
+  private.maintenance_idempotency
+FROM PUBLIC, anon, authenticated;
 
 -- Internal notes are isolated in an admin-only table, independent of public event-row visibility.
 -- Keep private excluded from Data API Exposed schemas as an additional security boundary.
