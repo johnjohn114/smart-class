@@ -112,7 +112,14 @@ DO $$ DECLARE n integer; BEGIN
   SELECT count(*) INTO n FROM public.member_data;
   IF n<>0 THEN RAISE EXCEPTION 'inactive visitor must not see private rows, got %',n; END IF;
   SELECT count(*) INTO n FROM public.visitor_accounts;
-  IF n<>0 THEN RAISE EXCEPTION 'inactive visitor must not see account row, got %',n; END IF;
+  IF n<>1 THEN RAISE EXCEPTION 'inactive visitor must still see own account status row, got %',n; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.visitor_accounts
+    WHERE id='11111111-1111-4111-8111-111111111111'
+      AND active IS FALSE AND is_active IS FALSE
+  ) THEN
+    RAISE EXCEPTION 'inactive visitor account status flags were not visible';
+  END IF;
   BEGIN
     PERFORM public.record_growth_activity();
     RAISE EXCEPTION 'inactive visitor must not execute SECURITY DEFINER member RPC';
