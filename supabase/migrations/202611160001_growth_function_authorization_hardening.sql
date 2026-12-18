@@ -1,9 +1,6 @@
 -- Growth RPC authorization hardening.
 -- Definitions copied from the live catalog and reviewed on 2026-11-16.
 -- This file is for isolated verification first; never auto-apply to production.
--- Growth RPC authorization hardening.
--- Definitions copied from the live catalog and reviewed on 2026-11-16.
--- This file is for isolated verification first; never auto-apply to production.
 -- This historical migration was captured before later production hardening.
 -- Refuse to overwrite newer guarded definitions; reconcile them explicitly.
 DO $preflight$
