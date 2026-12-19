@@ -1,0 +1,107 @@
+-- Disposable PostgreSQL 17 fixtures for the explicit SECURITY DEFINER ACL candidate.
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+END
+$roles$;
+
+-- Mirror every production signature covered by the candidate allowlists.
+DO $admin_fixtures$
+DECLARE
+  item record;
+BEGIN
+  FOR item IN
+    SELECT * FROM (VALUES
+      ('admin_activity_analytics', '', 'boolean'),
+      ('admin_adjust_growth_points', 'uuid,integer,text', 'boolean'),
+      ('admin_apply_competition_rewards', 'uuid', 'boolean'),
+      ('admin_cancel_order', 'uuid', 'boolean'),
+      ('admin_complete_order', 'uuid', 'boolean'),
+      ('admin_delete_growth_reward', 'uuid', 'boolean'),
+      ('admin_delete_video', 'uuid', 'boolean'),
+      ('admin_grant_competition_reward', 'uuid,text,text,text,integer,uuid', 'boolean'),
+      ('admin_mark_competition_attendance', 'uuid,text,text', 'boolean'),
+      ('admin_mark_competition_member_attendance', 'uuid,uuid,text,text', 'boolean'),
+      ('admin_mark_order_paid', 'uuid', 'boolean'),
+      ('admin_promote_competition_waitlist', 'uuid', 'boolean'),
+      ('admin_reset_growth_member', 'uuid,text', 'boolean'),
+      ('admin_settle_competition', 'uuid', 'boolean'),
+      ('admin_upsert_growth_reward', 'uuid,text,text,text,text,text,integer,text,uuid,integer,integer,text,text,text,integer,timestamp with time zone,timestamp with time zone,integer,boolean', 'boolean'),
+      ('admin_upsert_video', 'jsonb', 'boolean')
+    ) AS fixtures(function_name, arguments, return_type)
+  LOOP
+    EXECUTE format(
+      'CREATE OR REPLACE FUNCTION public.%I(%s) RETURNS %s LANGUAGE sql SECURITY DEFINER SET search_path = %L AS %L',
+      item.function_name, item.arguments, item.return_type, '', 'SELECT true'
+    );
+    EXECUTE format(
+      'GRANT EXECUTE ON FUNCTION public.%I(%s) TO PUBLIC, anon, authenticated, service_role',
+      item.function_name, item.arguments
+    );
+  END LOOP;
+END
+$admin_fixtures$;
+
+-- An unreviewed future admin_* function must not be silently swept into the allowlist.
+CREATE OR REPLACE FUNCTION public.admin_unreviewed_fixture()
+RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path = '' AS 'SELECT true';
+GRANT EXECUTE ON FUNCTION public.admin_unreviewed_fixture() TO PUBLIC, anon, authenticated, service_role;
+
+DO $member_fixtures$
+DECLARE
+  item record;
+BEGIN
+  FOR item IN
+    SELECT * FROM (VALUES
+      ('check_activity_badges', 'uuid', 'boolean'),
+      ('checkin_competition', 'uuid,text', 'boolean'),
+      ('close_my_support_ticket', 'uuid', 'boolean'),
+      ('complete_growth_task', 'text', 'boolean'),
+      ('create_cash_order', 'uuid,integer,text', 'boolean'),
+      ('increment_download_count', 'uuid', 'void'),
+      ('is_admin_user', '', 'boolean'),
+      ('join_competition_waitlist', 'uuid,text', 'boolean'),
+      ('record_growth_activity', '', 'boolean'),
+      ('redeem_growth_reward', 'uuid', 'boolean'),
+      ('use_growth_coupon', 'uuid', 'boolean')
+    ) AS fixtures(function_name, arguments, return_type)
+  LOOP
+    EXECUTE format(
+      'CREATE OR REPLACE FUNCTION public.%I(%s) RETURNS %s LANGUAGE sql SECURITY DEFINER SET search_path = %L AS %L',
+      item.function_name, item.arguments, item.return_type, '',
+      CASE WHEN item.return_type='void' THEN 'SELECT NULL::void' ELSE 'SELECT true' END
+    );
+    EXECUTE format(
+      'GRANT EXECUTE ON FUNCTION public.%I(%s) TO PUBLIC, anon, authenticated, service_role',
+      item.function_name, item.arguments
+    );
+  END LOOP;
+END
+$member_fixtures$;
+
+DO $trigger_fixtures$
+DECLARE
+  fn_name text;
+BEGIN
+  FOREACH fn_name IN ARRAY ARRAY[
+    'ensure_visitor_profile',
+    'growth_registration_reward',
+    'growth_result_reward',
+    'check_competition_registration_rules',
+    'protect_profile_fields',
+    'assign_member_no_and_nickname',
+    'set_competition_publish_time'
+  ] LOOP
+    EXECUTE format(
+      'CREATE OR REPLACE FUNCTION public.%I() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = %L AS %L',
+      fn_name, '', 'BEGIN RETURN NEW; END'
+    );
+    EXECUTE format(
+      'GRANT EXECUTE ON FUNCTION public.%I() TO PUBLIC, anon, authenticated, service_role',
+      fn_name
+    );
+  END LOOP;
+END
+$trigger_fixtures$;
