@@ -9,9 +9,15 @@ BEGIN
 END $$;
 GRANT anon, authenticated, service_role TO authenticator;
 CREATE SCHEMA auth;
-CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
- SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
-$$;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $
+ SELECT nullif(
+   COALESCE(
+     nullif(current_setting('request.jwt.claim.sub',true),''),
+     nullif(current_setting('request.jwt.claims',true),'')::jsonb ->> 'sub'
+   ),
+   ''
+ )::uuid
+$;
 GRANT USAGE ON SCHEMA auth TO anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION auth.uid() TO anon,authenticated,service_role;
 -- Reproduce the broad production default ACL so the regression test proves
