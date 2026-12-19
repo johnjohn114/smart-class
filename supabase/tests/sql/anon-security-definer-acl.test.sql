@@ -51,7 +51,6 @@ BEGIN
     'public.growth_registration_reward()',
     'public.growth_result_reward()',
     'public.check_competition_registration_rules()',
-    'public.assign_member_no_and_nickname()',
     'public.assign_member_no_and_nickname()'
   ] LOOP
     v_function := to_regprocedure(v_signature);
