@@ -21,7 +21,7 @@
 - `maintenance_event_update`
 - `maintenance_event_action`
 
-五支 Edge Function 原始碼已提交至 `feature/maintenance-system`，但尚未執行完整測試或部署；五個 RPC、private schema 與六張維護資料表目前僅有未驗證 SQL 草案，尚未建立。本文件只定義契約，不代表 API 已可用。資料表基準為 `maintenance_scopes`、`maintenance_events`、`maintenance_event_private_notes`、`maintenance_event_scopes`、`maintenance_audit_logs`、`maintenance_idempotency`；舊四表 `public.maintenance_state` 設計不屬於本版架構。
+五支 Edge Function 原始碼已存在於目前功能基線；本分支僅更新共用輸入驗證 helper，尚未完成測試或部署。五個 RPC、private schema 與六張維護資料表目前僅有未驗證 SQL 草案，尚未建立。本文件只定義契約，不代表 API 已可用。資料表基準為 `maintenance_scopes`、`maintenance_events`、`maintenance_event_private_notes`、`maintenance_event_scopes`、`maintenance_audit_logs`、`maintenance_idempotency`；舊四表 `public.maintenance_state` 設計不屬於本版架構。
 
 ## 2. 已確認的產品規則
 
@@ -302,7 +302,6 @@ Request：
 
 - 七個 scope code 最終 seed 核准。
 - status API 是否需要回傳未來即將開始的維護事件（本版目前只定義目前生效事件）。
-- status API 是否需要回傳未來即將開始的維護事件（本版目前只定義目前生效事件）。
 - 已開始事件的管理操作限制；本版採保守限制。
 - audit 保留期限與查詢分頁上限。
 - idempotency key 保留期限。
@@ -328,7 +327,7 @@ Request：
 - 五個 RPC：未建立。
 - private schema/tables：未建立。
 - Migration：未執行。
-- 本分支新增 Deno 輸入長度邊界測試；須在合併前執行並記錄結果。完整 PostgreSQL 還原與真實 JWT/RLS 隔離測試仍未執行。
+- 本分支新增 Deno 輸入長度邊界測試；執行命令：`deno test supabase/functions/_shared/maintenance.test.ts`。須在合併前執行並記錄結果。完整 PostgreSQL 還原與真實 JWT/RLS 隔離測試仍未執行。
 - 正式 Supabase：未修改。
 
 本規格更新不會執行 DDL/DML、不會建立資料庫物件、不會部署、不會建立付費資源。第 9.1、9.2 節為設計決議，尚未經真實 JWT/RLS 測試；不得視為已通過安全驗收。
