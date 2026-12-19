@@ -92,7 +92,7 @@ def main():
 
     status, rows = get(f"/activity_member_stats?{member_query}", member_a)
     assert_true(status == 200 and isinstance(rows, list) and len(rows) == 1,
-                "authenticated member can read their own member statistics")
+                f"authenticated member can read their own member statistics (status={status}, body={rows!r})")
     assert_true(rows[0].get("user_id") == MEMBER_A,
                 "member statistics are restricted to the caller's own account")
     assert_true(rows[0].get("activity_points") == 20,
