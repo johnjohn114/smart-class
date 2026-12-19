@@ -51,9 +51,8 @@ BEGIN
     'public.growth_registration_reward()',
     'public.growth_result_reward()',
     'public.check_competition_registration_rules()',
-    'public.protect_profile_fields()',
     'public.assign_member_no_and_nickname()',
-    'public.set_competition_publish_time()'
+    'public.assign_member_no_and_nickname()'
   ] LOOP
     v_function := to_regprocedure(v_signature);
     IF v_function IS NULL THEN
