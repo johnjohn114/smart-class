@@ -23,6 +23,7 @@ on:
       - "tests/test_verify_maintenance_sql_draft.py"
       - "scripts/verify_maintenance_sql_draft.py"
       - "tests/test_activity_leaderboard_privacy.py"
+      - "tests/test_supabase_api_schema_exposure.py"
       - "supabase/candidate_sql/activity_public_leaderboard_view.sql"
       - "supabase/tests/functions/**"
       - "supabase/tests/sql/**"
@@ -42,6 +43,8 @@ on:
       - "schema_upgrade_rerunnable.sql"
       - "tests/test_schema_upgrade_growth_acl.py"
       - "tests/test_notifications_contract.py"
+      - "tests/test_activity_leaderboard_privacy.py"
+      - "tests/test_supabase_api_schema_exposure.py"
       - "docs/activity-member-stats-release-and-rollback-plan.md"
       - "docs/production-database-baseline-and-migration-reconciliation-2026-11-18.md"
       - "supabase/functions/**"
@@ -87,8 +90,10 @@ jobs:
       - name: Test visitor password reset authorization
         run: python -m unittest discover -s tests -p 'test_visitor_password_reset_compatibility.py' -v
 
-      - name: Test public activity leaderboard privacy
-        run: python -m unittest discover -s tests -p 'test_activity_leaderboard_privacy.py' -v
+      - name: Test public activity leaderboard privacy and API schema exposure
+        run: |
+          python -m unittest discover -s tests -p 'test_activity_leaderboard_privacy.py' -v
+          python -m unittest discover -s tests -p 'test_supabase_api_schema_exposure.py' -v
 
       - name: Test visitor account activation safeguards
         run: python -m unittest discover -s tests -p 'test_visitor_account_activation.py' -v
@@ -327,6 +332,43 @@ jobs:
             fi
             psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/tests/sql/private-schema-migration-order.test.sql
           done
+
+      - name: Prepare activity leaderboard PostgREST integration database
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE activity_leaderboard_postgrest_test"
+          TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/activity_leaderboard_postgrest_test
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/activity_member_stats_view_hardening_setup.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f /tmp/activity_leaderboard_privacy_hardening.sql
+
+      - name: Start PostgREST against activity leaderboard database
+        run: |
+          docker run --detach --network host --name activity-leaderboard-postgrest \
+            --env PGRST_DB_URI=postgres://authenticator:authenticator@127.0.0.1:5432/activity_leaderboard_postgrest_test \
+            --env PGRST_DB_SCHEMAS=public \
+            --env PGRST_DB_ANON_ROLE=anon \
+            --env PGRST_JWT_SECRET=activity-leaderboard-ci-secret-at-least-32-bytes-long \
+            --env PGRST_SERVER_PORT=3001 \
+            postgrest/postgrest:v12.2.3
+
+      - name: Wait for activity leaderboard PostgREST
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:3001/ >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs activity-leaderboard-postgrest
+          echo 'Activity leaderboard PostgREST did not become ready' >&2
+          exit 1
+
+      - name: Verify activity leaderboard through PostgREST API
+        env:
+          POSTGREST_URL: http://localhost:3001
+          TEST_JWT_SECRET: activity-leaderboard-ci-secret-at-least-32-bytes-long
+        run: python supabase/tests/sql/test_activity_leaderboard_postgrest.py
 
       - name: Run default privileges and trigger side-effect regression tests
         env:
