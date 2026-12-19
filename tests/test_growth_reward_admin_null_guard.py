@@ -22,6 +22,19 @@ class GrowthRewardAdminNullGuardTests(unittest.TestCase):
     def test_authenticated_admin_ui_execute_is_preserved(self):
         self.assertGreaterEqual(self.sql.count("to authenticated"), 2)
 
+    def test_older_authorization_migration_does_not_downgrade_admin_search_path(self):
+        older = Path(
+            "supabase/migrations/202611160001_growth_function_authorization_hardening.sql"
+        ).read_text(encoding="utf-8").lower()
+        for function in ("admin_delete_growth_reward", "admin_upsert_growth_reward"):
+            start = older.index(f"create or replace function public.{function}(")
+            end = older.index("$function$;", start)
+            definition = older[start:end]
+            self.assertIn("security definer", definition)
+            self.assertIn("set search_path = ''", definition)
+            self.assertNotIn("set search_path to 'public'", definition)
+            self.assertIn("caller_role is distinct from 'admin'", definition)
+
     def test_migration_verifies_effective_acl(self):
         self.assertIn("has_function_privilege('anon'", self.sql)
         self.assertIn("has_function_privilege('authenticated'", self.sql)

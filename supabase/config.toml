@@ -31,3 +31,11 @@ verify_jwt = true
 
 [functions.reset-visitor-password]
 verify_jwt = true
+
+# Expose only the standard public API schemas; keep private helper schemas
+# (including the SECURITY DEFINER leaderboard projection) outside PostgREST.
+[api]
+enabled = true
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000

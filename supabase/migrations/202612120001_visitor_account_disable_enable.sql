@@ -38,17 +38,13 @@ $$;
 REVOKE ALL ON FUNCTION public.is_visitor_account_active() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.is_visitor_account_active() TO authenticated;
 
--- Visitors may read only their own active account row so the login gate can fail closed.
+-- Visitors may read their own account row, including disabled rows, so login can distinguish a disabled account from an RLS-hidden row.
 DROP POLICY IF EXISTS visitor_self_read_active ON public.visitor_accounts;
 CREATE POLICY visitor_self_read_active
   ON public.visitor_accounts
   FOR SELECT
   TO authenticated
-  USING (
-    id = (SELECT auth.uid())
-    AND active IS TRUE
-    AND is_active IS TRUE
-  );
+  USING (id = (SELECT auth.uid()));
 
 -- Restrictive policies are ANDed with each table's existing permissive policies.
 -- This preserves existing ownership/admin rules while adding an active-account gate.
