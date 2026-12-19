@@ -1,6 +1,6 @@
 # PR #54 安全部署閘門與權限修補紀錄
 
-更新：2026-12-19（唯讀正式環境盤點；候選 SQL 僅供 CI 測試）
+更新：2026-12-19（唯讀正式環境盤點；候選 SQL 僅供 CI 測試；內部獎勵輔助函式權限修補）
 
 ## 目前基準
 
@@ -21,7 +21,9 @@
 候選檔：`supabase/candidate_sql/20261219_security_definer_rpc_acl.sql`
 
 - 使用明確的函式簽章 allowlist，不再以 `admin_%` 名稱模式批次撤權。
-- 對管理員 RPC 保留 `authenticated` 與 `service_role` 執行權，並要求函式本體自行驗證管理員。
+- 對管理員 API RPC 保留 `authenticated` 與 `service_role` 執行權，並要求函式本體自行驗證管理員。
+- `admin_apply_competition_rewards(uuid)` 是 `admin_settle_competition(uuid)` 呼叫的內部輔助函式，不列入 API 管理 RPC allowlist；撤銷 `PUBLIC`、`anon`、`authenticated`、`service_role` 的直接執行權，依賴同一擁有者的 SECURITY DEFINER 呼叫鏈。
+- CI 增加內部輔助函式不可直接執行、管理員可經由結算 RPC 呼叫、一般會員無法通過管理員檢查的回歸測試。
 - 對會員 RPC 撤銷 `PUBLIC`/anon 執行權，保留 `authenticated`/service_role。
 - 對 trigger-only functions 撤銷 API 角色的直接 EXECUTE；資料表 trigger 仍可正常呼叫 trigger function。
 - 缺少預期函式簽章時立即失敗，避免 schema drift 時靜默略過。
