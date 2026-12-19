@@ -11,6 +11,7 @@ on:
       - fix/26-12-18-migration-compatibility-repair
       - fix/26-12-16-activity-leaderboard-hardening
       - integration/26-12-19-pr64-65-66
+      - fix/pr54-security-gates-reconcile-20261219
     paths:
       - "config.js"
       - "maintenance-client.js"
@@ -27,6 +28,8 @@ on:
       - "tests/test_activity_leaderboard_privacy.py"
       - "tests/test_supabase_api_schema_exposure.py"
       - "supabase/candidate_sql/activity_public_leaderboard_view.sql"
+      - "supabase/candidate_sql/20261219_security_definer_rpc_acl.sql"
+      - "supabase/tests/sql/anon-security-definer-acl-*.sql"
       - "supabase/tests/functions/**"
       - "supabase/tests/sql/**"
       - "supabase/sql/**"
@@ -38,6 +41,7 @@ on:
       - ".github/workflows/maintenance-edge-functions.yml"
   pull_request:
     paths:
+      - "supabase/candidate_sql/**"
       - "app.js"
       - "my.html"
       - "admin.js"
@@ -285,6 +289,16 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Run explicit SECURITY DEFINER ACL allowlist regression test
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE security_definer_acl_test"
+          TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/security_definer_acl_test
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/anon-security-definer-acl-setup.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/candidate_sql/20261219_security_definer_rpc_acl.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/anon-security-definer-acl.test.sql
 
       - name: Apply draft and run isolated PostgreSQL integration checks
         env:

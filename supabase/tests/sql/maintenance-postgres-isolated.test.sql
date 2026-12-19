@@ -2,9 +2,20 @@
 
 -- Isolated PostgreSQL-only harness. This is NOT a Supabase JWT/PostgREST test.
 -- The auth.uid() and public.is_admin() functions below are test stubs only.
-CREATE ROLE anon NOLOGIN;
-CREATE ROLE authenticated NOLOGIN;
-CREATE ROLE authenticator NOINHERIT LOGIN PASSWORD 'authenticator';
+-- PostgreSQL roles are cluster-wide; earlier CI databases may have created them.
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'anon') THEN
+    CREATE ROLE anon NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'authenticated') THEN
+    CREATE ROLE authenticated NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'authenticator') THEN
+    CREATE ROLE authenticator NOINHERIT LOGIN PASSWORD 'authenticator';
+  END IF;
+END
+$roles$;
 GRANT anon, authenticated TO authenticator;
 
 CREATE SCHEMA auth;
