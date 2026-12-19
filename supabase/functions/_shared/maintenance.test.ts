@@ -85,15 +85,25 @@ Deno.test("emoji count as one Unicode code point, matching PostgreSQL char_lengt
   );
 });
 
-Deno.test("update applies internal_note and reason limits", async () => {
+Deno.test("update applies all field limits", async () => {
   const valid = {
     event_id: EVENT_ID,
     expected_version: 1,
     idempotency_key: UUID,
     reason: "丁".repeat(200),
+    title: "甲".repeat(200),
+    message: "乙".repeat(4000),
     internal_note: "丙".repeat(5000),
   };
   await parseUpdateRequest(request(valid));
+  await assertRejects(
+    parseUpdateRequest(request({ ...valid, title: "甲".repeat(201) })),
+    "update title 201",
+  );
+  await assertRejects(
+    parseUpdateRequest(request({ ...valid, message: "乙".repeat(4001) })),
+    "update message 4001",
+  );
   await assertRejects(
     parseUpdateRequest(request({ ...valid, reason: "丁".repeat(201) })),
     "update reason 201",
