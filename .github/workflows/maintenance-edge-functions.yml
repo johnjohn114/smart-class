@@ -304,6 +304,11 @@ jobs:
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/visitor-account-activation.test.sql
 
+      - name: Fetch activity leaderboard candidate from PR #64 for compatibility test
+        run: |
+          git fetch --no-tags origin cbfd3a416b5d6666e1a87f13a296a17506a6553c
+          git show cbfd3a416b5d6666e1a87f13a296a17506a6553c:supabase/migrations/20261216120000_activity_leaderboard_privacy_hardening.sql > /tmp/activity_leaderboard_privacy_hardening.sql
+
       - name: Verify activity leaderboard and maintenance migration order
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
