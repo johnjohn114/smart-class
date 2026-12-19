@@ -12,7 +12,6 @@ BEGIN
   FOREACH v_signature IN ARRAY ARRAY[
     'public.admin_activity_analytics()',
     'public.admin_adjust_growth_points(uuid,integer,text)',
-    'public.admin_apply_competition_rewards(uuid)',
     'public.admin_cancel_order(uuid)',
     'public.admin_complete_order(uuid)',
     'public.admin_delete_growth_reward(uuid)',
@@ -33,6 +32,21 @@ BEGIN
     END IF;
     EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, anon', v_function);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated, service_role', v_function);
+  END LOOP;
+
+  -- Internal helper: admin_settle_competition() calls this as its SECURITY DEFINER owner.
+  -- It is not an API endpoint and must not be directly executable by API roles.
+  FOREACH v_signature IN ARRAY ARRAY[
+    'public.admin_apply_competition_rewards(uuid)'
+  ] LOOP
+    v_function := to_regprocedure(v_signature);
+    IF v_function IS NULL THEN
+      RAISE EXCEPTION 'Expected internal SECURITY DEFINER helper is missing: %', v_signature;
+    END IF;
+    EXECUTE format(
+      'REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, anon, authenticated, service_role',
+      v_function
+    );
   END LOOP;
 
   FOREACH v_signature IN ARRAY ARRAY[
