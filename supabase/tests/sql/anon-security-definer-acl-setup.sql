@@ -8,33 +8,35 @@ END
 $roles$;
 
 -- Mirror every production signature covered by the candidate allowlists.
+CREATE TYPE public.videos AS (id uuid);
+
 DO $admin_fixtures$
 DECLARE
   item record;
 BEGIN
   FOR item IN
     SELECT * FROM (VALUES
-      ('admin_activity_analytics', '', 'boolean'),
-      ('admin_adjust_growth_points', 'uuid,integer,text', 'boolean'),
-      ('admin_apply_competition_rewards', 'uuid', 'boolean'),
-      ('admin_cancel_order', 'uuid', 'boolean'),
-      ('admin_complete_order', 'uuid', 'boolean'),
-      ('admin_delete_growth_reward', 'uuid', 'boolean'),
-      ('admin_delete_video', 'uuid', 'boolean'),
-      ('admin_grant_competition_reward', 'uuid,text,text,text,integer,uuid', 'boolean'),
-      ('admin_mark_competition_attendance', 'uuid,text,text', 'boolean'),
-      ('admin_mark_competition_member_attendance', 'uuid,uuid,text,text', 'boolean'),
-      ('admin_mark_order_paid', 'uuid', 'boolean'),
-      ('admin_promote_competition_waitlist', 'uuid', 'boolean'),
-      ('admin_reset_growth_member', 'uuid,text', 'boolean'),
-      ('admin_settle_competition', 'uuid', 'boolean'),
-      ('admin_upsert_growth_reward', 'uuid,text,text,text,text,text,integer,text,uuid,integer,integer,text,text,text,integer,timestamp with time zone,timestamp with time zone,integer,boolean', 'boolean'),
-      ('admin_upsert_video', 'jsonb', 'boolean')
-    ) AS fixtures(function_name, arguments, return_type)
+      ('admin_activity_analytics', '', 'jsonb', '''{}''::jsonb'),
+      ('admin_adjust_growth_points', 'uuid,integer,text', 'integer', '1'),
+      ('admin_apply_competition_rewards', 'uuid', 'jsonb', '''{}''::jsonb'),
+      ('admin_cancel_order', 'uuid', 'jsonb', '''{}''::jsonb'),
+      ('admin_complete_order', 'uuid', 'jsonb', '''{}''::jsonb'),
+      ('admin_delete_growth_reward', 'uuid', 'jsonb', '''{}''::jsonb'),
+      ('admin_delete_video', 'uuid', 'boolean', 'true'),
+      ('admin_grant_competition_reward', 'uuid,text,text,text,integer,uuid', 'jsonb', '''{}''::jsonb'),
+      ('admin_mark_competition_attendance', 'uuid,text,text', 'jsonb', '''{}''::jsonb'),
+      ('admin_mark_competition_member_attendance', 'uuid,uuid,text,text', 'jsonb', '''{}''::jsonb'),
+      ('admin_mark_order_paid', 'uuid', 'jsonb', '''{}''::jsonb'),
+      ('admin_promote_competition_waitlist', 'uuid', 'jsonb', '''{}''::jsonb'),
+      ('admin_reset_growth_member', 'uuid,text', 'jsonb', '''{}''::jsonb'),
+      ('admin_settle_competition', 'uuid', 'jsonb', '''{}''::jsonb'),
+      ('admin_upsert_growth_reward', 'uuid,text,text,text,text,text,integer,text,uuid,integer,integer,text,text,text,integer,timestamp with time zone,timestamp with time zone,integer,boolean', 'jsonb', '''{}''::jsonb'),
+      ('admin_upsert_video', 'jsonb', 'public.videos', 'NULL::public.videos')
+    ) AS fixtures(function_name, arguments, return_type, result_expression)
   LOOP
     EXECUTE format(
       'CREATE OR REPLACE FUNCTION public.%I(%s) RETURNS %s LANGUAGE sql SECURITY DEFINER SET search_path = %L AS %L',
-      item.function_name, item.arguments, item.return_type, '', 'SELECT true'
+      item.function_name, item.arguments, item.return_type, '', 'SELECT ' || item.result_expression
     );
     EXECUTE format(
       'GRANT EXECUTE ON FUNCTION public.%I(%s) TO PUBLIC, anon, authenticated, service_role',
@@ -90,9 +92,8 @@ BEGIN
     'growth_registration_reward',
     'growth_result_reward',
     'check_competition_registration_rules',
-    'protect_profile_fields',
     'assign_member_no_and_nickname',
-    'set_competition_publish_time'
+    'assign_member_no_and_nickname'
   ] LOOP
     EXECUTE format(
       'CREATE OR REPLACE FUNCTION public.%I() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = %L AS %L',
