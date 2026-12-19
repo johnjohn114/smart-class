@@ -60,6 +60,17 @@ class VisitorAccountActivationTests(unittest.TestCase):
         self.assertIn("public.is_visitor_account_active()", source)
         self.assertIn("pg_get_functiondef(target.oid)", source)
 
+    def test_disabled_visitor_can_still_read_own_status_row(self):
+        migration = (
+            ROOT / "supabase" / "migrations"
+            / "202612120001_visitor_account_disable_enable.sql"
+        ).read_text(encoding="utf-8")
+        self.assertIn("USING (id = (SELECT auth.uid()));", migration)
+        self.assertNotIn(
+            "AND active IS TRUE\n    AND is_active IS TRUE",
+            migration,
+        )
+
     def test_migration_installs_restrictive_active_account_gates(self):
         migration = (
             ROOT / "supabase" / "migrations"
