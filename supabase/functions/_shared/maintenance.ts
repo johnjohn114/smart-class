@@ -137,10 +137,15 @@ function requireString(
   if (optional && (value === undefined || value === null || value === "")) {
     return null;
   }
-  if (typeof value !== "string" || !value.trim() || value.length > maxLength) {
+  if (typeof value !== "string") {
     throw new HttpError(422, "VALIDATION_ERROR", `${name} 格式不正確`);
   }
-  return value.trim();
+  const normalized = value.trim();
+  // PostgreSQL char_length counts Unicode code points; String.length counts UTF-16 code units.
+  if (!normalized || Array.from(normalized).length > maxLength) {
+    throw new HttpError(422, "VALIDATION_ERROR", `${name} 格式不正確`);
+  }
+  return normalized;
 }
 
 function requireUuid(value: unknown, name: string): string {
@@ -195,7 +200,7 @@ function requireScopeCodes(value: unknown): string[] {
 }
 
 function requireReason(value: unknown): string {
-  return requireString(value, "reason", 500)!;
+  return requireString(value, "reason", 200)!;
 }
 
 async function readJsonBody(req: Request): Promise<JsonObject> {
@@ -296,7 +301,7 @@ export async function parseCreateRequest(req: Request): Promise<JsonObject> {
   ]);
   const title = requireString(value.title, "title", 200)!;
   const message = requireString(value.message, "message", 4000)!;
-  const internalNote = requireString(value.internal_note, "internal_note", 4000, true);
+  const internalNote = requireString(value.internal_note, "internal_note", 5000, true);
   if (typeof value.is_global !== "boolean") {
     throw new HttpError(422, "VALIDATION_ERROR", "is_global 必須是布林值");
   }
@@ -339,7 +344,7 @@ export async function parseUpdateRequest(req: Request): Promise<JsonObject> {
   let changed = 0;
   if ("title" in value) { result.title = requireString(value.title, "title", 200)!; changed++; }
   if ("message" in value) { result.message = requireString(value.message, "message", 4000)!; changed++; }
-  if ("internal_note" in value) { result.internal_note = requireString(value.internal_note, "internal_note", 4000, true); changed++; }
+  if ("internal_note" in value) { result.internal_note = requireString(value.internal_note, "internal_note", 5000, true); changed++; }
   if ("is_global" in value) {
     if (typeof value.is_global !== "boolean") throw new HttpError(422, "VALIDATION_ERROR", "is_global 必須是布林值");
     result.is_global = value.is_global; changed++;
