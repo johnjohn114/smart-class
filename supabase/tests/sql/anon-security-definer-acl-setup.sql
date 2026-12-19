@@ -18,7 +18,6 @@ BEGIN
     SELECT * FROM (VALUES
       ('admin_activity_analytics', '', 'jsonb', '''{}''::jsonb'),
       ('admin_adjust_growth_points', 'uuid,integer,text', 'integer', '1'),
-      ('admin_apply_competition_rewards', 'uuid', 'jsonb', '''{}''::jsonb'),
       ('admin_cancel_order', 'uuid', 'jsonb', '''{}''::jsonb'),
       ('admin_complete_order', 'uuid', 'jsonb', '''{}''::jsonb'),
       ('admin_delete_growth_reward', 'uuid', 'jsonb', '''{}''::jsonb'),
@@ -45,6 +44,38 @@ BEGIN
   END LOOP;
 END
 $admin_fixtures$;
+
+-- Model the production call chain: an authenticated admin RPC invokes an
+-- internal SECURITY DEFINER helper owned by the same role. API roles must not
+-- be able to invoke the helper directly.
+CREATE OR REPLACE FUNCTION public.admin_apply_competition_rewards(p_competition_id uuid)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $
+  SELECT pg_catalog.jsonb_build_object('internal_helper_called', true)
+$;
+GRANT EXECUTE ON FUNCTION public.admin_apply_competition_rewards(uuid)
+TO PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.admin_settle_competition(p_competition_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $
+BEGIN
+  IF pg_catalog.current_setting('request.jwt.claim.sub', true)
+       IS DISTINCT FROM '00000000-0000-4000-8000-000000000001' THEN
+    RAISE EXCEPTION 'only the test admin may settle competitions'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN public.admin_apply_competition_rewards(p_competition_id);
+END
+$;
+GRANT EXECUTE ON FUNCTION public.admin_settle_competition(uuid)
+TO PUBLIC, anon, authenticated, service_role;
 
 -- An unreviewed future admin_* function must not be silently swept into the allowlist.
 CREATE OR REPLACE FUNCTION public.admin_unreviewed_fixture()
