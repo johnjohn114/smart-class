@@ -9,6 +9,8 @@ on:
       - feature/maintenance-system
       - fix/visitor-account-disable-enable
       - fix/26-12-18-migration-compatibility-repair
+      - fix/26-12-16-activity-leaderboard-hardening
+      - integration/26-12-19-pr64-65-66
     paths:
       - "config.js"
       - "maintenance-client.js"
@@ -309,11 +311,6 @@ jobs:
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/visitor-account-activation.test.sql
 
-      - name: Fetch activity leaderboard candidate from PR #64 for compatibility test
-        run: |
-          git fetch --no-tags origin cbfd3a416b5d6666e1a87f13a296a17506a6553c
-          git show cbfd3a416b5d6666e1a87f13a296a17506a6553c:supabase/migrations/20261216120000_activity_leaderboard_privacy_hardening.sql > /tmp/activity_leaderboard_privacy_hardening.sql
-
       - name: Verify activity leaderboard and maintenance migration order
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
@@ -324,11 +321,11 @@ jobs:
             test_url="postgresql://postgres:postgres@localhost:5432/$db"
             psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/tests/sql/activity_member_stats_view_hardening_setup.sql
             if [ "$order" = "leaderboard-first" ]; then
-              psql "$test_url" -v ON_ERROR_STOP=1 -f /tmp/activity_leaderboard_privacy_hardening.sql
+              psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216120000_activity_leaderboard_privacy_hardening.sql
               psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/migrations/20261117121103_maintenance_system_initial.sql
             else
               psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/migrations/20261117121103_maintenance_system_initial.sql
-              psql "$test_url" -v ON_ERROR_STOP=1 -f /tmp/activity_leaderboard_privacy_hardening.sql
+              psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216120000_activity_leaderboard_privacy_hardening.sql
             fi
             psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/tests/sql/private-schema-migration-order.test.sql
           done
@@ -340,7 +337,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE activity_leaderboard_postgrest_test"
           TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/activity_leaderboard_postgrest_test
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/activity_member_stats_view_hardening_setup.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f /tmp/activity_leaderboard_privacy_hardening.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216120000_activity_leaderboard_privacy_hardening.sql
 
       - name: Start PostgREST against activity leaderboard database
         run: |
