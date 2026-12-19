@@ -7,7 +7,6 @@ BEGIN
   FOREACH v_signature IN ARRAY ARRAY[
     'public.admin_activity_analytics()',
     'public.admin_adjust_growth_points(uuid,integer,text)',
-    'public.admin_apply_competition_rewards(uuid)',
     'public.admin_cancel_order(uuid)',
     'public.admin_complete_order(uuid)',
     'public.admin_delete_growth_reward(uuid)',
@@ -46,6 +45,26 @@ BEGIN
     END IF;
   END LOOP;
 
+  -- The internal helper is not directly executable by any API role.
+  v_function := to_regprocedure('public.admin_apply_competition_rewards(uuid)');
+  IF v_function IS NULL THEN
+    RAISE EXCEPTION 'Internal competition reward helper fixture is missing';
+  END IF;
+  IF has_function_privilege('anon',v_function,'EXECUTE')
+     OR has_function_privilege('authenticated',v_function,'EXECUTE')
+     OR has_function_privilege('service_role',v_function,'EXECUTE') THEN
+    RAISE EXCEPTION 'Internal competition reward helper is directly executable by an API role';
+  END IF;
+
+  -- The public-facing settlement RPC remains available to authenticated callers;
+  -- its body must enforce the admin check before invoking the internal helper.
+  v_function := to_regprocedure('public.admin_settle_competition(uuid)');
+  IF v_function IS NULL
+     OR has_function_privilege('anon',v_function,'EXECUTE')
+     OR NOT has_function_privilege('authenticated',v_function,'EXECUTE') THEN
+    RAISE EXCEPTION 'admin_settle_competition API grants are incorrect';
+  END IF;
+
   FOREACH v_signature IN ARRAY ARRAY[
     'public.ensure_visitor_profile()',
     'public.growth_registration_reward()',
@@ -69,5 +88,34 @@ BEGIN
   END IF;
 END
 $assert$;
+
+-- Authenticated admin reaches the helper only through the guarded settlement RPC.
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', false);
+SET ROLE authenticated;
+DO $admin_call$
+DECLARE result jsonb;
+BEGIN
+  result := public.admin_settle_competition('00000000-0000-4000-8000-000000000099'::uuid);
+  IF result->>'internal_helper_called' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'Admin settlement did not reach its internal helper';
+  END IF;
+END
+$admin_call$;
+RESET ROLE;
+
+-- A normal authenticated member cannot pass the guard.
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', false);
+SET ROLE authenticated;
+DO $member_call$
+BEGIN
+  BEGIN
+    PERFORM public.admin_settle_competition('00000000-0000-4000-8000-000000000099'::uuid);
+    RAISE EXCEPTION 'Non-admin unexpectedly executed admin settlement';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$member_call$;
+RESET ROLE;
 
 SELECT 'explicit SECURITY DEFINER RPC ACL regression tests passed' AS result;
