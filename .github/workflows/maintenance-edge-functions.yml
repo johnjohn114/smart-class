@@ -117,13 +117,18 @@ jobs:
             supabase/functions/maintenance-event-create/index.ts \
             supabase/functions/maintenance-event-update/index.ts \
             supabase/functions/maintenance-event-action/index.ts \
-            supabase/tests/functions/maintenance-validation.test.ts
+            supabase/tests/functions/maintenance-validation.test.ts \
+            supabase/functions/_shared/maintenance.test.ts
 
       - name: Run maintenance validation tests
         run: deno test --allow-env=MAINTENANCE_ALLOWED_ORIGINS supabase/tests/functions/maintenance-validation.test.ts
 
+      - name: Run maintenance input limit tests
+        run: deno test --allow-env=MAINTENANCE_ALLOWED_ORIGINS supabase/functions/_shared/maintenance.test.ts
+
       - name: Test rerunnable growth RPC ACL closeout
         run: python -m unittest discover -s tests -p 'test_schema_upgrade_growth_acl.py' -v
+
       - name: Test growth reward admin null guard migration
         run: python -m unittest discover -s tests -p 'test_growth_reward_admin_null_guard.py' -v
 
@@ -302,6 +307,7 @@ jobs:
           psql postgresql://postgres:postgres@localhost:5432/growth_function_authorization_test \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/growth-reward-admin-null-guard.test.sql
+
       - name: Run visitor account activation RLS integration test
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
