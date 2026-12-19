@@ -53,9 +53,9 @@ RETURNS jsonb
 LANGUAGE sql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
   SELECT pg_catalog.jsonb_build_object('internal_helper_called', true)
-$;
+$$;
 GRANT EXECUTE ON FUNCTION public.admin_apply_competition_rewards(uuid)
 TO PUBLIC, anon, authenticated, service_role;
 
@@ -64,7 +64,7 @@ RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 BEGIN
   IF pg_catalog.current_setting('request.jwt.claim.sub', true)
        IS DISTINCT FROM '00000000-0000-4000-8000-000000000001' THEN
@@ -73,7 +73,7 @@ BEGIN
   END IF;
   RETURN public.admin_apply_competition_rewards(p_competition_id);
 END
-$;
+$$;
 GRANT EXECUTE ON FUNCTION public.admin_settle_competition(uuid)
 TO PUBLIC, anon, authenticated, service_role;
 
