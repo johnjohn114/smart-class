@@ -41,6 +41,7 @@ on:
       - ".github/workflows/maintenance-edge-functions.yml"
   pull_request:
     paths:
+      - "supabase/candidate_sql/**"
       - "app.js"
       - "my.html"
       - "admin.js"
