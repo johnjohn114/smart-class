@@ -1,8 +1,8 @@
-# Maintenance System API 規格 v0.5
+# Maintenance System API 規格 v0.6
 
-> 日期：2026-11-08  
-> 分支：`feature/maintenance-system`  
-> 狀態：整合規格草案；五支 Edge Function 原始碼已提交，尚未完成測試或部署；RPC SQL 僅有未驗證草案，未核准正式 Migration。  
+> 日期：2026-12-19  
+> 分支：`fix/maintenance-input-limits-20261219`  
+> 狀態：輸入長度規格已定稿並同步至 SQL/Edge Function 原始碼；本分支測試尚待執行，正式 Supabase Migration 與 Edge Function 部署均未執行。  
 > 本版整合 v0.1～v0.4、資料庫連線模型 v0.4 與權限/RPC 安全審查 v0.2。v0.4 保留作為歷史紀錄，實作以本版為準；若本版標示待決，不得自行猜測。
 
 ## 1. 目標與範圍
@@ -80,6 +80,7 @@
 - 時間傳輸採 ISO 8601，含時區 offset；資料庫使用 `timestamptz`；管理介面以 Asia/Taipei 顯示。
 - 生效判斷只使用資料庫/伺服器時間，不信任用戶端時鐘。
 - 所有輸入驗證型別、必填、長度、格式、允許值及欄位白名單；未知欄位拒絕，不得直接展開寫入。
+- 長度上限以 Unicode code point（與 PostgreSQL `char_length` 一致）計算，不以 JavaScript UTF-16 `String.length` 計算。欄位上限：`title` 200、`message` 4000、`internal_note` 5000、`reason` 200。
 - 不在錯誤訊息中洩漏 SQL、schema、secret、資料庫內部細節或管理員判斷邏輯。
 
 
@@ -162,7 +163,7 @@ Request：
 - `is_global=true` 時 `scope_codes` 必須為空陣列。
 - `is_global=false` 時至少一個有效且 enabled scope。
 - 初始 `draft` 不佔用排程；`scheduled` 必須通過排程衝突檢查。
-- title/message 長度及文字內容由資料模型/前端需求定稿前設定明確上限；不得無限制輸入。
+- 長度上限：`title` 最多 200、`message` 最多 4000、`internal_note` 最多 5000、`reason` 最多 200 個 Unicode code point；必填文字不得為空白。
 - event、scope links、audit、idempotency 必須在同一 DB transaction 完成。
 
 Response：event_id、建立後事件摘要、version。
@@ -300,7 +301,7 @@ Request：
 ### 9.3 仍需在實作前定稿
 
 - 七個 scope code 最終 seed 核准。
-- title/message/internal_note/reason 的字元長度上限。
+- status API 是否需要回傳未來即將開始的維護事件（本版目前只定義目前生效事件）。
 - status API 是否需要回傳未來即將開始的維護事件（本版目前只定義目前生效事件）。
 - 已開始事件的管理操作限制；本版採保守限制。
 - audit 保留期限與查詢分頁上限。
@@ -323,11 +324,11 @@ Request：
 ## 11. 實作前狀態與禁止事項
 
 目前：
-- 五個 Edge Functions：原始碼已提交至 `feature/maintenance-system`；尚未完成測試或部署。
+- 五個 Edge Functions：原始碼在 `feature/maintenance-system`；本分支只調整共用輸入驗證 helper，尚未部署。
 - 五個 RPC：未建立。
 - private schema/tables：未建立。
 - Migration：未執行。
-- 完整 PostgreSQL 還原測試：依使用者決定跳過，文件必須如實標示未測。
+- 本分支新增 Deno 輸入長度邊界測試；須在合併前執行並記錄結果。完整 PostgreSQL 還原與真實 JWT/RLS 隔離測試仍未執行。
 - 正式 Supabase：未修改。
 
 本規格更新不會執行 DDL/DML、不會建立資料庫物件、不會部署、不會建立付費資源。第 9.1、9.2 節為設計決議，尚未經真實 JWT/RLS 測試；不得視為已通過安全驗收。
