@@ -70,11 +70,17 @@ BEGIN
       ('use_growth_coupon', 'uuid', 'boolean')
     ) AS fixtures(function_name, arguments, return_type)
   LOOP
-    EXECUTE format(
-      'CREATE OR REPLACE FUNCTION public.%I(%s) RETURNS %s LANGUAGE sql SECURITY DEFINER SET search_path = %L AS %L',
-      item.function_name, item.arguments, item.return_type, '',
-      CASE WHEN item.return_type='void' THEN 'SELECT NULL::void' ELSE 'SELECT true' END
-    );
+    IF item.return_type = 'void' THEN
+      EXECUTE format(
+        'CREATE OR REPLACE FUNCTION public.%I(%s) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = %L AS %L',
+        item.function_name, item.arguments, '', 'BEGIN RETURN; END'
+      );
+    ELSE
+      EXECUTE format(
+        'CREATE OR REPLACE FUNCTION public.%I(%s) RETURNS %s LANGUAGE sql SECURITY DEFINER SET search_path = %L AS %L',
+        item.function_name, item.arguments, item.return_type, '', 'SELECT true'
+      );
+    END IF;
     EXECUTE format(
       'GRANT EXECUTE ON FUNCTION public.%I(%s) TO PUBLIC, anon, authenticated, service_role',
       item.function_name, item.arguments
@@ -92,7 +98,6 @@ BEGIN
     'growth_registration_reward',
     'growth_result_reward',
     'check_competition_registration_rules',
-    'assign_member_no_and_nickname',
     'assign_member_no_and_nickname'
   ] LOOP
     EXECUTE format(
