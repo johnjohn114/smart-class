@@ -65,6 +65,7 @@ CREATE TABLE public.coupons(id uuid);
 
 \i supabase/migrations/202612200001_visitor_account_disable_enable.sql
 \i supabase/migrations/202612200002_visitor_secdef_rpc_active_guard.sql
+\i supabase/tests/sql/visitor-account-activation-business-fixture.sql
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
@@ -74,6 +75,55 @@ DO $$ DECLARE n integer; BEGIN
   SELECT count(*) INTO n FROM public.visitor_accounts;
   IF n<>1 THEN RAISE EXCEPTION 'active visitor should see own active account row, got %',n; END IF;
 END $$;
+COMMIT;
+
+-- Exercise all nine RPCs through their normal business success paths.
+-- All records are synthetic and exist only in this disposable database.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
+DO $
+DECLARE
+  v_json jsonb;
+  v_bool boolean;
+  v_count integer;
+BEGIN
+  v_json := public.checkin_competition('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','CI-CHECKIN');
+  IF coalesce((v_json->>'success')::boolean,false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'checkin_competition did not succeed: %',v_json;
+  END IF;
+  v_bool := public.close_my_support_ticket('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee');
+  IF v_bool IS DISTINCT FROM true THEN RAISE EXCEPTION 'close_my_support_ticket did not close the visitor ticket'; END IF;
+  v_bool := public.complete_growth_task('ci-profile-complete');
+  IF v_bool IS DISTINCT FROM true THEN RAISE EXCEPTION 'complete_growth_task did not complete the profile task'; END IF;
+  v_json := public.create_cash_order('99999999-9999-4999-8999-999999999999',2,'isolated CI fixture only');
+  IF coalesce((v_json->>'success')::boolean,false) IS NOT TRUE OR (v_json->>'total_amount')::numeric <> 25.00 THEN
+    RAISE EXCEPTION 'create_cash_order did not return expected fixture order: %',v_json;
+  END IF;
+  v_json := public.join_competition_waitlist('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','isolated CI fixture');
+  IF coalesce((v_json->>'success')::boolean,false) IS NOT TRUE OR v_json->>'status' <> 'waiting' THEN
+    RAISE EXCEPTION 'join_competition_waitlist did not succeed: %',v_json;
+  END IF;
+  v_json := public.record_growth_activity();
+  IF v_json IS NULL OR NOT (v_json ? 'active_days') THEN
+    RAISE EXCEPTION 'record_growth_activity returned an unexpected result: %',v_json;
+  END IF;
+  v_json := public.redeem_growth_reward('77777777-7777-4777-8777-777777777777');
+  IF coalesce((v_json->>'success')::boolean,false) IS NOT TRUE OR v_json->>'coupon_id' IS NULL THEN
+    RAISE EXCEPTION 'redeem_growth_reward did not succeed: %',v_json;
+  END IF;
+  v_json := public.use_growth_coupon('55555555-5555-4555-8555-555555555555');
+  IF coalesce((v_json->>'success')::boolean,false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'use_growth_coupon did not succeed: %',v_json;
+  END IF;
+  v_json := public.check_activity_badges();
+  IF coalesce((v_json->>'success')::boolean,false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'check_activity_badges did not succeed: %',v_json;
+  END IF;
+  SELECT count(*) INTO v_count FROM public.orders
+  WHERE user_id='11111111-1111-4111-8111-111111111111' AND total_amount=25.00;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'expected exactly one synthetic order for 25.00, found %',v_count; END IF;
+END $;
 COMMIT;
 
 -- The explicit ACL migration must remove the default PUBLIC/anon API access.
