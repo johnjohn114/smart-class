@@ -78,8 +78,9 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
             self.sql,
             r"CREATE TABLE private\\.maintenance_events\\s*\\([^;]*\\binternal_note\\b",
         )
-        self.assertIn("GRANT INSERT (event_id,internal_note)", self.sql)
-        self.assertIn("GRANT UPDATE (internal_note,updated_at)", self.sql)
+        self.assertNotIn("GRANT INSERT (event_id,internal_note)", self.sql)
+        self.assertNotIn("GRANT UPDATE (internal_note,updated_at)", self.sql)
+        self.assertNotRegex(self.sql, r"GRANT\\s+(?:INSERT|UPDATE|DELETE)\\b[^;]*TO\\s+authenticated")
 
     def test_audit_log_is_append_only(self):
         self.assertIn("BEFORE UPDATE OR DELETE ON private.maintenance_audit_logs", self.sql)
