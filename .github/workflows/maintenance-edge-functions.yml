@@ -8,6 +8,7 @@ on:
     branches:
       - feature/maintenance-system
       - fix/visitor-account-disable-enable
+      - fix/visitor-account-activation-hardening-20261220
       - fix/26-12-18-migration-compatibility-repair
       - fix/26-12-16-activity-leaderboard-hardening
       - integration/26-12-19-pr64-65-66
