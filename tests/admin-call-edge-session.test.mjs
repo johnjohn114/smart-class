@@ -42,8 +42,9 @@ async function runCallEdge(fetchImpl, storageValues = {
     fetch: fetchImpl,
     console,
   };
+  const source = await readFile(ADMIN_SOURCE, "utf8");
   vm.runInNewContext(
-    `async function __invokeCallEdge() {
+    `${source}\nasync function __invokeCallEdge() {
       return await callEdge("set-visitor-status", { user_id: "visitor-id", active: false });
     }`,
     context,
