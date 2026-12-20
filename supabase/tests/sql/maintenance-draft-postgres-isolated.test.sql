@@ -119,6 +119,56 @@ BEGIN
 END
 $anon_acl$;
 
+-- Client roles must not mutate private base tables directly, even when a caller
+-- has the admin JWT. Administrative writes are only available through guarded RPCs.
+DO $private_dml_acl$
+DECLARE
+  table_name text;
+  table_names text[] := ARRAY[
+    'maintenance_scopes',
+    'maintenance_events',
+    'maintenance_event_private_notes',
+    'maintenance_event_scopes',
+    'maintenance_audit_logs',
+    'maintenance_idempotency'
+  ];
+BEGIN
+  FOREACH table_name IN ARRAY table_names LOOP
+    IF has_table_privilege('anon', format('private.%I', table_name), 'INSERT')
+       OR has_table_privilege('anon', format('private.%I', table_name), 'UPDATE')
+       OR has_table_privilege('anon', format('private.%I', table_name), 'DELETE')
+       OR has_table_privilege('authenticated', format('private.%I', table_name), 'INSERT')
+       OR has_table_privilege('authenticated', format('private.%I', table_name), 'UPDATE')
+       OR has_table_privilege('authenticated', format('private.%I', table_name), 'DELETE') THEN
+      RAISE EXCEPTION 'FAIL: client role has direct DML on private.%', table_name;
+    END IF;
+  END LOOP;
+  IF NOT has_function_privilege('authenticated', 'private.maintenance_event_create_internal(jsonb)', 'EXECUTE')
+     OR has_function_privilege('anon', 'private.maintenance_event_create_internal(jsonb)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'FAIL: private implementation EXECUTE grants are incorrect';
+  END IF;
+END
+$private_dml_acl$;
+
+-- Even a signed-in admin cannot bypass RPC validation by inserting a base row.
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', false);
+SET ROLE authenticated;
+DO $direct_write_denied$
+BEGIN
+  BEGIN
+    INSERT INTO private.maintenance_events
+      (title,message,is_global,status,starts_at,ends_at)
+    VALUES
+      ('Direct write must fail','Bypass RPC validation',true,'scheduled',
+       pg_catalog.now(),pg_catalog.now() + interval '1 hour');
+    RAISE EXCEPTION 'FAIL: authenticated admin directly inserted a maintenance row';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$direct_write_denied$;
+RESET ROLE;
+
 -- Anonymous caller can read the public status function, but no maintenance is active yet.
 SET ROLE anon;
 SELECT set_config('request.jwt.claim.sub', '', false);
