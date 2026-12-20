@@ -77,7 +77,7 @@ END $$;
 COMMIT;
 
 -- The explicit ACL migration must remove the default PUBLIC/anon API access.
-DO $
+DO $$
 DECLARE
   v_signature text;
 BEGIN
@@ -110,7 +110,7 @@ END $$;
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
-DO $
+DO $$
 DECLARE
   rpc_call text;
 BEGIN
