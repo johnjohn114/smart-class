@@ -114,6 +114,9 @@ jobs:
             supabase/functions/set-visitor-status/index.ts \
             supabase/functions/reset-visitor-password/index.ts
 
+      - name: Test visitor status Edge Function authorization
+        run: deno test supabase/tests/functions/set-visitor-status.test.ts
+
       - name: Type-check maintenance Edge Functions and tests
         run: |
           deno check \
