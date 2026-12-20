@@ -32,7 +32,7 @@ BEGIN
     end if;
   end loop;
   return jsonb_build_object('success',true,'new_badges',v_unlocked,'activity_count',v_count,'activity_points',v_points);
-end $function$
+end $function$;
 
 CREATE OR REPLACE FUNCTION public.checkin_competition(p_competition_id uuid, p_code text)
  RETURNS jsonb
@@ -102,7 +102,7 @@ BEGIN
 
   return jsonb_build_object('success',true,'already',false,'attendance_id',v_att.id,'status',v_att.status,'points_awarded',v_points);
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.close_my_support_ticket(p_ticket_id uuid)
  RETURNS boolean
@@ -122,7 +122,7 @@ BEGIN
      and status <> 'closed';
   return found;
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.complete_growth_task(p_task_code text)
  RETURNS boolean
@@ -157,7 +157,7 @@ BEGIN
    return true;
  end if;
  return false;
-end; $function$
+end; $function$;
 
 CREATE OR REPLACE FUNCTION public.create_cash_order(p_product_id uuid, p_quantity integer DEFAULT 1, p_note text DEFAULT NULL::text)
  RETURNS jsonb
@@ -197,7 +197,7 @@ BEGIN
   end;
 
   return jsonb_build_object('success',true,'order_id',v_order.id,'order_no',v_order.order_no,'total_amount',v_total,'payment_method','cash');
-end $function$
+end $function$;
 
 CREATE OR REPLACE FUNCTION public.join_competition_waitlist(p_competition_id uuid, p_note text DEFAULT NULL::text)
  RETURNS jsonb
@@ -250,7 +250,7 @@ BEGIN
   end if;
   return jsonb_build_object('success',true,'already',false,'waitlist_id',v_row.id,'position',v_row.position,'status',v_row.status);
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.record_growth_activity()
  RETURNS jsonb
@@ -270,7 +270,7 @@ BEGIN
  cur:=d; while exists(select 1 from public.growth_activity_days where user_id=uid and activity_date=cur) loop streak:=streak+1; cur:=cur-1; end loop;
  new_achievements:=public.check_growth_achievements(uid);
  return jsonb_build_object('active_days',days,'login_streak',streak,'new_achievements',new_achievements);
-end; $function$
+end; $function$;
 
 CREATE OR REPLACE FUNCTION public.redeem_growth_reward(p_reward_id uuid)
  RETURNS jsonb
@@ -384,7 +384,7 @@ BEGIN
     'category',r.category
   );
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.use_growth_coupon(p_coupon_id uuid)
  RETURNS jsonb
@@ -413,6 +413,6 @@ BEGIN
   values(v_user_id,'🎟️ 優惠券已使用','你已使用優惠券：'||coalesce(v_coupon.title,v_coupon.code),'優惠券');
   return jsonb_build_object('success',true,'coupon_id',v_coupon.id,'code',v_coupon.code,'used_at',now());
 end;
-$function$
+$function$;
 
 COMMIT;
