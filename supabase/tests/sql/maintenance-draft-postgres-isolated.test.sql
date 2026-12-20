@@ -161,6 +161,18 @@ END
 $future_table_acl$;
 DROP TABLE private.maintenance_default_acl_probe;
 
+CREATE FUNCTION private.maintenance_default_acl_function_probe()
+RETURNS integer LANGUAGE sql AS $ SELECT 1 $;
+DO $future_function_acl$
+BEGIN
+  IF has_function_privilege('anon', 'private.maintenance_default_acl_function_probe()', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'private.maintenance_default_acl_function_probe()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'FAIL: a future private function inherits client EXECUTE privileges';
+  END IF;
+END
+$future_function_acl$;
+DROP FUNCTION private.maintenance_default_acl_function_probe();
+
 -- PostgreSQL grants EXECUTE to PUBLIC on newly-created functions by default.
 -- Any future SECURITY DEFINER helper must therefore explicitly REVOKE EXECUTE
 -- from PUBLIC/anon and grant only the intended role after creation.
