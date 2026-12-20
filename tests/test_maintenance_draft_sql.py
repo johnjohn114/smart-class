@@ -28,6 +28,11 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
         self.assertIn("IF current_user <> 'postgres' THEN", self.sql)
         self.assertIn("SECURITY DEFINER helpers must be owned by the trusted postgres role", self.sql)
 
+    def test_private_schema_default_privileges_are_restricted(self):
+        self.assertIn("ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private", self.sql)
+        self.assertIn("REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated", self.sql)
+        self.assertIn("REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated", self.sql)
+
     def test_every_private_table_has_rls(self):
         for table in TABLES:
             with self.subTest(table=table):
