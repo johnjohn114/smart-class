@@ -105,6 +105,66 @@ BEGIN
 END
 $leaderboard_preservation$;
 
+ 
+-- Ownership, schema ACLs, and future-table defaults are security boundaries.
+DO $ownership_acl$
+DECLARE
+  wrong_owner_count integer;
+BEGIN
+  IF current_user <> 'postgres' THEN
+    RAISE EXCEPTION 'FAIL: isolated SQL harness must apply the draft as postgres';
+  END IF;
+  IF NOT has_schema_privilege('anon', 'private', 'USAGE')
+     OR NOT has_schema_privilege('authenticated', 'private', 'USAGE')
+     OR has_schema_privilege('anon', 'private', 'CREATE')
+     OR has_schema_privilege('authenticated', 'private', 'CREATE') THEN
+    RAISE EXCEPTION 'FAIL: private schema USAGE/CREATE grants do not match the intended boundary';
+  END IF;
+
+  SELECT count(*) INTO wrong_owner_count
+    FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+   WHERE n.nspname = 'private'
+     AND c.relname LIKE 'maintenance_%'
+     AND pg_catalog.pg_get_userbyid(c.relowner) <> 'postgres';
+  IF wrong_owner_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL: maintenance private tables are not owned by postgres';
+  END IF;
+
+  SELECT count(*) INTO wrong_owner_count
+    FROM pg_catalog.pg_proc p
+    JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'private'
+     AND p.proname LIKE 'maintenance_%_internal'
+     AND p.prosecdef
+     AND pg_catalog.pg_get_userbyid(p.proowner) <> 'postgres';
+  IF wrong_owner_count <> 0 THEN
+    RAISE EXCEPTION 'FAIL: SECURITY DEFINER maintenance helpers are not owned by postgres';
+  END IF;
+END
+$ownership_acl$;
+
+-- Probe a table created after the draft: future private tables must not inherit
+-- client DML grants from the postgres role's current default privileges.
+CREATE TABLE private.maintenance_default_acl_probe (id integer);
+DO $future_table_acl$
+BEGIN
+  IF has_table_privilege('anon', 'private.maintenance_default_acl_probe', 'INSERT')
+     OR has_table_privilege('anon', 'private.maintenance_default_acl_probe', 'UPDATE')
+     OR has_table_privilege('anon', 'private.maintenance_default_acl_probe', 'DELETE')
+     OR has_table_privilege('authenticated', 'private.maintenance_default_acl_probe', 'INSERT')
+     OR has_table_privilege('authenticated', 'private.maintenance_default_acl_probe', 'UPDATE')
+     OR has_table_privilege('authenticated', 'private.maintenance_default_acl_probe', 'DELETE') THEN
+    RAISE EXCEPTION 'FAIL: a future private table inherits client DML privileges';
+  END IF;
+END
+$future_table_acl$;
+DROP TABLE private.maintenance_default_acl_probe;
+
+-- PostgreSQL grants EXECUTE to PUBLIC on newly-created functions by default.
+-- Any future SECURITY DEFINER helper must therefore explicitly REVOKE EXECUTE
+-- from PUBLIC/anon and grant only the intended role after creation.
+
 DO $anon_acl$
 BEGIN
   IF has_function_privilege('anon', 'public.maintenance_event_create(jsonb)', 'EXECUTE')
