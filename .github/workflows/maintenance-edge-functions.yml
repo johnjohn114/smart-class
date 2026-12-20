@@ -104,6 +104,9 @@ jobs:
       - name: Test visitor account activation safeguards
         run: python -m unittest discover -s tests -p 'test_visitor_account_activation.py' -v
 
+      - name: Test visitor account deletion safeguards
+        run: python -m unittest discover -s tests -p 'test_visitor_account_delete.py' -v
+
       - name: Type-check visitor Edge Functions
         run: |
           deno check \
@@ -111,7 +114,8 @@ jobs:
             supabase/functions/create-visitor/index.ts \
             supabase/functions/set-visitor-password/index.ts \
             supabase/functions/set-visitor-status/index.ts \
-            supabase/functions/reset-visitor-password/index.ts
+            supabase/functions/reset-visitor-password/index.ts \
+            supabase/functions/delete-visitor/index.ts
 
       - name: Type-check maintenance Edge Functions and tests
         run: |
