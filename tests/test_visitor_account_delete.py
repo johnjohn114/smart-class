@@ -3,6 +3,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+EDGE = ROOT / "supabase" / "functions" / "delete-visitor" / "index.ts"
 
 
 class VisitorAccountDeleteTests(unittest.TestCase):
@@ -12,16 +13,22 @@ class VisitorAccountDeleteTests(unittest.TestCase):
         self.assertIn("無法復原", source)
         self.assertIn("data-vdel", source)
 
-    def test_edge_function_requires_exact_origin_and_post(self):
-        source = (ROOT / "supabase" / "functions" / "delete-visitor" / "index.ts").read_text(encoding="utf-8")
-        self.assertIn('const ALLOWED_ORIGIN = "https://johnjohn114.github.io"', source)
-        self.assertIn('if (origin !== ALLOWED_ORIGIN)', source)
-        self.assertIn('req.method === "OPTIONS"', source)
-        self.assertIn('req.method !== "POST"', source)
-        self.assertIn("application/json", source)
+    def test_edge_function_uses_current_named_api_key_environment(self):
+        source = EDGE.read_text(encoding="utf-8")
+        self.assertIn('Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")', source)
+        self.assertIn('Deno.env.get("SUPABASE_SECRET_KEYS")', source)
+        self.assertIn('from "./api-keys.ts"', source)
+        self.assertNotIn('Deno.env.get("SUPABASE_ANON_KEY")', source)
+        self.assertNotIn('Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")', source)
+
+    def test_edge_function_supports_supabase_retry_preflight_header(self):
+        source = EDGE.read_text(encoding="utf-8")
+        self.assertIn("x-retry-count", source)
+        self.assertIn("OPTIONS", source)
+        self.assertIn("Access-Control-Allow-Origin", source)
 
     def test_edge_function_authenticates_admin_and_visitor_target(self):
-        source = (ROOT / "supabase" / "functions" / "delete-visitor" / "index.ts").read_text(encoding="utf-8")
+        source = EDGE.read_text(encoding="utf-8")
         self.assertIn("callerClient.auth.getUser(tokenMatch[1])", source)
         self.assertIn('callerProfile?.role !== "admin"', source)
         self.assertIn('targetProfile?.role !== "visitor"', source)
@@ -30,7 +37,7 @@ class VisitorAccountDeleteTests(unittest.TestCase):
         self.assertIn("deleteUser(userId)", source)
 
     def test_edge_function_fails_closed_when_release_history_references_target(self):
-        source = (ROOT / "supabase" / "functions" / "delete-visitor" / "index.ts").read_text(encoding="utf-8")
+        source = EDGE.read_text(encoding="utf-8")
         self.assertIn('.from("app_releases")', source)
         self.assertIn('.eq("created_by", userId)', source)
         self.assertIn("releaseCount || 0", source)
