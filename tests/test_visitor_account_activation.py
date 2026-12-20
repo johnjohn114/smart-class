@@ -66,6 +66,24 @@ class VisitorAccountActivationTests(unittest.TestCase):
         self.assertNotIn("pg_get_functiondef", source)
         self.assertNotIn("overlay(", source)
 
+    def test_member_rpc_execute_acl_is_explicitly_restricted(self):
+        source = (
+            ROOT / "supabase" / "migrations"
+            / "202612200002_visitor_secdef_rpc_active_guard.sql"
+        ).read_text(encoding="utf-8")
+        acl_section = source.split("-- Restrict direct API execution", 1)[1]
+        for function in (
+            "check_activity_badges", "checkin_competition",
+            "close_my_support_ticket", "complete_growth_task",
+            "create_cash_order", "join_competition_waitlist",
+            "record_growth_activity", "redeem_growth_reward",
+            "use_growth_coupon",
+        ):
+            with self.subTest(function=function):
+                self.assertIn(f"public.{function}(", acl_section)
+        self.assertIn("FROM PUBLIC, anon", acl_section)
+        self.assertIn("TO authenticated, service_role", acl_section)
+
     def test_disabled_visitor_can_still_read_own_status_row(self):
         migration = (
             ROOT / "supabase" / "migrations"
