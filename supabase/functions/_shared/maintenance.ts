@@ -301,7 +301,7 @@ export async function parseCreateRequest(req: Request): Promise<JsonObject> {
   ]);
   const title = requireString(value.title, "title", 200)!;
   const message = requireString(value.message, "message", 4000)!;
-  const internalNote = requireString(value.internal_note, "internal_note", 5000, true);
+  const internalNote = requireString(value.internal_note, "internal_note", 4000, true);
   if (typeof value.is_global !== "boolean") {
     throw new HttpError(422, "VALIDATION_ERROR", "is_global 必須是布林值");
   }
@@ -344,7 +344,7 @@ export async function parseUpdateRequest(req: Request): Promise<JsonObject> {
   let changed = 0;
   if ("title" in value) { result.title = requireString(value.title, "title", 200)!; changed++; }
   if ("message" in value) { result.message = requireString(value.message, "message", 4000)!; changed++; }
-  if ("internal_note" in value) { result.internal_note = requireString(value.internal_note, "internal_note", 5000, true); changed++; }
+  if ("internal_note" in value) { result.internal_note = requireString(value.internal_note, "internal_note", 4000, true); changed++; }
   if ("is_global" in value) {
     if (typeof value.is_global !== "boolean") throw new HttpError(422, "VALIDATION_ERROR", "is_global 必須是布林值");
     result.is_global = value.is_global; changed++;
