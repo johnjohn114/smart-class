@@ -23,6 +23,7 @@ on:
       - "tests/test_visitor_password_minimum.py"
       - "tests/test_visitor_password_reset_compatibility.py"
       - "tests/test_visitor_account_activation.py"
+      - "tests/admin-call-edge-session.test.mjs"
       - "tests/test_growth_reward_admin_null_guard.py"
       - "tests/test_verify_maintenance_sql_draft.py"
       - "scripts/verify_maintenance_sql_draft.py"
