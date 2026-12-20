@@ -2,7 +2,7 @@
 -- Apply atomically: prevents partially installed objects/default PUBLIC EXECUTE exposure.
 BEGIN;
 -- DEVELOPMENT DRAFT ONLY. DO NOT RUN AGAINST PRODUCTION.
--- Architecture: user JWT + SECURITY INVOKER + RLS. No service_role impersonation.
+-- Architecture: public SECURITY INVOKER wrappers call validated SECURITY DEFINER implementations in non-exposed private schema. No service_role impersonation.
 -- Preconditions: public.is_admin() exists and is callable by authenticated users.
 -- This file is intentionally not stored under supabase/migrations/.
 -- Existing private schema may contain only the pre-existing public leaderboard helper; preserve it unchanged.
@@ -270,7 +270,7 @@ REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA private FROM PUBLIC, anon, auth
 -- New maintenance trigger helpers are explicitly revoked below.
 
 -- Internal notes are isolated in an admin-only table, independent of public event-row visibility.
--- Keep private excluded from Data API Exposed schemas as an additional security boundary.
+-- Keep private excluded from Data API Exposed schemas; base-table client DML is revoked regardless.
 GRANT SELECT (code,label,enabled,sort_order) ON private.maintenance_scopes TO anon, authenticated;
 GRANT SELECT (id,title,message,is_global,status,starts_at,ends_at)
   ON private.maintenance_events TO anon;
@@ -279,21 +279,8 @@ GRANT SELECT (event_id,scope_code) ON private.maintenance_event_scopes TO anon;
 GRANT SELECT ON private.maintenance_events, private.maintenance_event_scopes,
   private.maintenance_scopes TO authenticated;
 GRANT SELECT ON private.maintenance_event_private_notes TO authenticated;
-GRANT INSERT (event_id,internal_note)
-  ON private.maintenance_event_private_notes TO authenticated;
-GRANT UPDATE (internal_note,updated_at)
-  ON private.maintenance_event_private_notes TO authenticated;
-GRANT INSERT (title,message,is_global,status,starts_at,ends_at)
-  ON private.maintenance_events TO authenticated;
-GRANT UPDATE (title,message,is_global,status,starts_at,ends_at,version,updated_at)
-  ON private.maintenance_events TO authenticated;
-GRANT INSERT (event_id,scope_code), DELETE ON private.maintenance_event_scopes TO authenticated;
 GRANT SELECT ON private.maintenance_audit_logs TO authenticated;
-GRANT INSERT (event_id,action,reason,before_data,after_data)
-  ON private.maintenance_audit_logs TO authenticated;
 GRANT SELECT ON private.maintenance_idempotency TO authenticated;
-GRANT INSERT (idempotency_key,request_hash,response_json)
-  ON private.maintenance_idempotency TO authenticated;
 
 CREATE FUNCTION private.maintenance_set_updated_at()
 RETURNS trigger
@@ -404,10 +391,10 @@ END;
 $$;
 
 -- Admin event list with stable keyset pagination.
-CREATE FUNCTION public.maintenance_admin_list(p_request jsonb)
+CREATE FUNCTION private.maintenance_admin_list_internal(p_request jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
@@ -541,10 +528,10 @@ END;
 $$;
 
 -- Create event: all writes, audit and idempotency are atomic in this function call.
-CREATE FUNCTION public.maintenance_event_create(p_request jsonb)
+CREATE FUNCTION private.maintenance_event_create_internal(p_request jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
@@ -684,10 +671,10 @@ END;
 $$;
 
 -- Update event: merges partial input against the stored row before validating final state.
-CREATE FUNCTION public.maintenance_event_update(p_request jsonb)
+CREATE FUNCTION private.maintenance_event_update_internal(p_request jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
@@ -892,10 +879,10 @@ END;
 $$;
 
 -- Lifecycle action: schedule, cancel, complete.
-CREATE FUNCTION public.maintenance_event_action(p_request jsonb)
+CREATE FUNCTION private.maintenance_event_action_internal(p_request jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
@@ -1019,6 +1006,50 @@ EXCEPTION
 END;
 $$;
 
+
+-- Public invoker wrapper: the validated implementation is isolated in private.
+CREATE FUNCTION public.maintenance_admin_list(p_request jsonb)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $
+  SELECT private.maintenance_admin_list_internal(p_request);
+$;
+
+
+-- Public invoker wrapper: the validated implementation is isolated in private.
+CREATE FUNCTION public.maintenance_event_create(p_request jsonb)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $
+  SELECT private.maintenance_event_create_internal(p_request);
+$;
+
+
+-- Public invoker wrapper: the validated implementation is isolated in private.
+CREATE FUNCTION public.maintenance_event_update(p_request jsonb)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $
+  SELECT private.maintenance_event_update_internal(p_request);
+$;
+
+
+-- Public invoker wrapper: the validated implementation is isolated in private.
+CREATE FUNCTION public.maintenance_event_action(p_request jsonb)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $
+  SELECT private.maintenance_event_action_internal(p_request);
+$;
+
 -- RPC ACLs: revoke PostgreSQL's default PUBLIC EXECUTE first.
 REVOKE ALL ON FUNCTION public.maintenance_status_public(jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.maintenance_admin_list(jsonb) FROM PUBLIC, anon;
@@ -1031,8 +1062,20 @@ GRANT EXECUTE ON FUNCTION public.maintenance_event_create(jsonb) TO authenticate
 GRANT EXECUTE ON FUNCTION public.maintenance_event_update(jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.maintenance_event_action(jsonb) TO authenticated;
 
+-- Privileged implementations stay in the non-exposed private schema. Every
+-- implementation checks auth.uid() and public.is_admin() before processing input.
+-- Base tables intentionally grant no direct INSERT, UPDATE, or DELETE to clients.
+REVOKE ALL ON FUNCTION private.maintenance_admin_list_internal(jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.maintenance_event_create_internal(jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.maintenance_event_update_internal(jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.maintenance_event_action_internal(jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.maintenance_admin_list_internal(jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION private.maintenance_event_create_internal(jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION private.maintenance_event_update_internal(jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION private.maintenance_event_action_internal(jsonb) TO authenticated;
+
 COMMENT ON SCHEMA private IS 'Maintenance data schema; keep excluded from Supabase Data API exposed schemas.';
-COMMENT ON TABLE private.maintenance_events IS 'Draft schema proposal only; public event fields; all writes should use SECURITY INVOKER RPCs.';
+COMMENT ON TABLE private.maintenance_events IS 'Draft schema proposal only; public event fields; writes use validated private SECURITY DEFINER implementations via public SECURITY INVOKER wrappers.';
 COMMENT ON TABLE private.maintenance_event_private_notes IS 'Admin-only internal notes, separated from publicly visible maintenance event rows.';
 COMMENT ON TABLE private.maintenance_audit_logs IS 'Append-only audit trail; row mutation and TRUNCATE are blocked by triggers.';
 
