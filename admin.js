@@ -160,7 +160,9 @@ async function visitors(){
   if(sel) sel.innerHTML='<option value="all">全部訪客</option>'+a.filter(v=>v.active===true&&v.is_active===true).map(v=>'<option value="'+esc(v.id)+'">'+esc(v.email)+'</option>').join('');
 }
 async function callEdge(path,body){
-  const r=await fetch(SUPABASE_URL+'/functions/v1/'+path,{method:'POST',headers:auth(),body:JSON.stringify(body)});
+  const request=()=>fetch(SUPABASE_URL+'/functions/v1/'+path,{method:'POST',headers:auth(),body:JSON.stringify(body)});
+  let r=await request();
+  if(r.status===401&&await refreshAccessToken())r=await request();
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(d.error||d.message||('HTTP '+r.status));
   return d;
