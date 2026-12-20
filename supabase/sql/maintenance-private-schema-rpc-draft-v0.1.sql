@@ -119,6 +119,12 @@ $preflight$;
 CREATE SCHEMA IF NOT EXISTS private AUTHORIZATION postgres;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
 GRANT USAGE ON SCHEMA private TO anon, authenticated;
+-- Future objects created by postgres in this schema must not inherit client DML
+-- or callable function privileges. This is scoped to the private schema only.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private
+  REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private
+  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
 
 CREATE TABLE private.maintenance_scopes (
   code text PRIMARY KEY,
