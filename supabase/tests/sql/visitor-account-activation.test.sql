@@ -120,11 +120,20 @@ BEGIN
   IF coalesce((v_json->>'success')::boolean,false) IS NOT TRUE THEN
     RAISE EXCEPTION 'check_activity_badges did not succeed: %',v_json;
   END IF;
-  SELECT count(*) INTO v_count FROM public.orders
-  WHERE user_id='11111111-1111-4111-8111-111111111111' AND total_amount=25.00;
-  IF v_count <> 1 THEN RAISE EXCEPTION 'expected exactly one synthetic order for 25.00, found %',v_count; END IF;
 END $success$;
 COMMIT;
+
+-- Verify the RPC-created synthetic order as the database test owner, not as
+-- the authenticated API role (which intentionally has no direct table access).
+DO $verify_order$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.orders
+  WHERE user_id='11111111-1111-4111-8111-111111111111' AND total_amount=25.00;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'expected exactly one synthetic order for 25.00, found %',v_count;
+  END IF;
+END $verify_order$;
 
 -- The explicit ACL migration must remove the default PUBLIC/anon API access.
 DO $$
