@@ -82,7 +82,7 @@ COMMIT;
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
-DO $
+DO $success$
 DECLARE
   v_json jsonb;
   v_bool boolean;
@@ -123,7 +123,7 @@ BEGIN
   SELECT count(*) INTO v_count FROM public.orders
   WHERE user_id='11111111-1111-4111-8111-111111111111' AND total_amount=25.00;
   IF v_count <> 1 THEN RAISE EXCEPTION 'expected exactly one synthetic order for 25.00, found %',v_count; END IF;
-END $;
+END $success$;
 COMMIT;
 
 -- The explicit ACL migration must remove the default PUBLIC/anon API access.
