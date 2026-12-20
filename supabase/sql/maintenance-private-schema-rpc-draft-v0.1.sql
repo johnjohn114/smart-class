@@ -17,6 +17,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'PRECONDITION_FAILED: existing private schema is not owned by postgres; inspect ownership before applying';
   END IF;
+  -- Reject every common user-defined object class, not just tables/functions.
+  -- This prevents silently layering over enums, operators, collations, or text-search objects.
   IF EXISTS (
     SELECT 1 FROM pg_catalog.pg_class c
     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -24,6 +26,50 @@ BEGIN
   ) OR EXISTS (
     SELECT 1 FROM pg_catalog.pg_proc p
     JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_type t
+    JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_operator o
+    JOIN pg_catalog.pg_namespace n ON n.oid = o.oprnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_collation c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.collnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_conversion c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_opclass c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.opcnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_opfamily f
+    JOIN pg_catalog.pg_namespace n ON n.oid = f.opfnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_ts_dict d
+    JOIN pg_catalog.pg_namespace n ON n.oid = d.dictnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_ts_parser p
+    JOIN pg_catalog.pg_namespace n ON n.oid = p.prsnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_ts_template t
+    JOIN pg_catalog.pg_namespace n ON n.oid = t.tmplnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_ts_config c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.cfgnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_statistic_ext s
+    JOIN pg_catalog.pg_namespace n ON n.oid = s.stxnamespace
     WHERE n.nspname = 'private'
   ) THEN
     RAISE EXCEPTION 'PRECONDITION_FAILED: private schema contains existing objects; reconcile them before applying';
