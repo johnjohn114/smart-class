@@ -32,7 +32,7 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
                     rf"ALTER TABLE private\\.{table} ENABLE ROW LEVEL SECURITY;",
                 )
 
-    def test_rpcs_are_invoker_with_fixed_search_path(self):
+    def test_public_admin_rpcs_are_invoker_wrappers_and_private_impls_are_hardened(self):
         for rpc in RPCS:
             with self.subTest(rpc=rpc):
                 match = re.search(
@@ -43,7 +43,23 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
                 self.assertIsNotNone(match)
                 self.assertRegex(match.group(1), r"SECURITY INVOKER")
                 self.assertRegex(match.group(1), r"SET search_path = ''")
-        self.assertNotRegex(self.sql, r"SECURITY\\s+DEFINER")
+        for rpc in RPCS[1:]:
+            with self.subTest(private_impl=rpc):
+                match = re.search(
+                    rf"CREATE FUNCTION private\\.{rpc}_internal\\(p_request jsonb\\)(.*?)(?:\\n\\s*)?\\$\\$;",
+                    self.sql,
+                    re.I | re.S,
+                )
+                self.assertIsNotNone(match)
+                self.assertRegex(match.group(1), r"SECURITY DEFINER")
+                self.assertRegex(match.group(1), r"SET search_path = ''")
+                self.assertRegex(match.group(1), r"public\\.is_admin\\(\\)")
+                self.assertRegex(match.group(1), r"auth\\.uid\\(\\) IS NULL|v_actor IS NULL")
+
+    def test_authenticated_has_no_direct_private_table_dml(self):
+        self.assertNotRegex(self.sql, r"GRANT\\s+(?:INSERT|UPDATE|DELETE)\\b[^;]*TO\\s+authenticated")
+        self.assertIn("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA private FROM PUBLIC, anon, authenticated;", self.sql)
+        self.assertIn("GRANT SELECT ON private.maintenance_audit_logs TO authenticated;", self.sql)
 
     def test_admin_rpcs_are_not_executable_by_anon(self):
         for rpc in RPCS[1:]:
