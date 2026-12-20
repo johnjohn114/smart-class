@@ -415,4 +415,33 @@ BEGIN
 end;
 $function$;
 
+
+-- Restrict direct API execution to authenticated callers and service_role.
+-- The explicit signature allowlist prevents accidental changes to unrelated RPCs.
+DO $acl$
+DECLARE
+  v_signature text;
+  v_function regprocedure;
+BEGIN
+  FOREACH v_signature IN ARRAY ARRAY[
+    'public.check_activity_badges(uuid)',
+    'public.checkin_competition(uuid,text)',
+    'public.close_my_support_ticket(uuid)',
+    'public.complete_growth_task(text)',
+    'public.create_cash_order(uuid,integer,text)',
+    'public.join_competition_waitlist(uuid,text)',
+    'public.record_growth_activity()',
+    'public.redeem_growth_reward(uuid)',
+    'public.use_growth_coupon(uuid)'
+  ] LOOP
+    v_function := to_regprocedure(v_signature);
+    IF v_function IS NULL THEN
+      RAISE EXCEPTION 'Expected visitor member RPC is missing: %', v_signature;
+    END IF;
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, anon', v_function);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated, service_role', v_function);
+  END LOOP;
+END
+$acl$;
+
 COMMIT;
