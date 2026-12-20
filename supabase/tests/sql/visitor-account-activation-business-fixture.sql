@@ -62,6 +62,8 @@ ALTER TABLE public.products
   ADD COLUMN name text;
 
 ALTER TABLE public.orders
+  ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ALTER TABLE public.orders
   ADD COLUMN user_id uuid,
   ADD COLUMN status text,
   ADD COLUMN payment_method text,
@@ -69,6 +71,8 @@ ALTER TABLE public.orders
   ADD COLUMN note text,
   ADD COLUMN order_no text DEFAULT ('CI-' || substr(gen_random_uuid()::text,1,8));
 
+ALTER TABLE public.coupons
+  ALTER COLUMN id SET DEFAULT gen_random_uuid();
 ALTER TABLE public.coupons
   ADD COLUMN user_id uuid,
   ADD COLUMN title text,
