@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION public.check_activity_badges(p_user_id uuid DEFAULT a
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = ''
 AS $function$
 declare
   v_user uuid:=coalesce(p_user_id,auth.uid());
@@ -38,7 +38,7 @@ CREATE OR REPLACE FUNCTION public.checkin_competition(p_competition_id uuid, p_c
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = ''
 AS $function$
 declare
   v_user uuid := auth.uid();
@@ -108,7 +108,7 @@ CREATE OR REPLACE FUNCTION public.close_my_support_ticket(p_ticket_id uuid)
  RETURNS boolean
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = ''
 AS $function$
 BEGIN
   IF NOT public.is_visitor_account_active() THEN
@@ -128,9 +128,9 @@ CREATE OR REPLACE FUNCTION public.complete_growth_task(p_task_code text)
  RETURNS boolean
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = ''
 AS $function$
-declare uid uuid:=auth.uid(); t growth_tasks%rowtype; n integer:=0; cycle text; completed boolean:=false;
+declare uid uuid:=auth.uid(); t public.growth_tasks%rowtype; n integer:=0; cycle text; completed boolean:=false;
 BEGIN
   IF NOT public.is_visitor_account_active() THEN
     RAISE EXCEPTION '此帳號目前已停用或無法確認狀態';
@@ -163,7 +163,7 @@ CREATE OR REPLACE FUNCTION public.create_cash_order(p_product_id uuid, p_quantit
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = ''
 AS $function$
 declare
   v_user uuid:=auth.uid();
@@ -203,7 +203,7 @@ CREATE OR REPLACE FUNCTION public.join_competition_waitlist(p_competition_id uui
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = ''
 AS $function$
 declare
   v_user uuid:=auth.uid();
@@ -256,7 +256,7 @@ CREATE OR REPLACE FUNCTION public.record_growth_activity()
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = ''
 AS $function$
 declare uid uuid:=auth.uid(); d date:=current_date; streak integer:=0; days integer:=0; cur date; new_achievements integer:=0;
 BEGIN
@@ -276,7 +276,7 @@ CREATE OR REPLACE FUNCTION public.redeem_growth_reward(p_reward_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = ''
 AS $function$
 declare
   uid uuid := auth.uid();
@@ -390,7 +390,7 @@ CREATE OR REPLACE FUNCTION public.use_growth_coupon(p_coupon_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = ''
 AS $function$
 declare
   v_user_id uuid := auth.uid();
