@@ -64,7 +64,7 @@ Deno.test("create rejects each field one Unicode code point over its limit", asy
   );
   await assertRejects(
     parseCreateRequest(request(createPayload({ internal_note: "丙".repeat(4001) }))),
-    "internal_note 5001",
+    "internal_note 4001",
   );
   await assertRejects(
     parseCreateRequest(request(createPayload({ reason: "丁".repeat(201) }))),
@@ -110,7 +110,7 @@ Deno.test("update applies all field limits", async () => {
   );
   await assertRejects(
     parseUpdateRequest(request({ ...valid, internal_note: "丙".repeat(4001) })),
-    "update internal_note 5001",
+    "update internal_note 4001",
   );
 });
 
