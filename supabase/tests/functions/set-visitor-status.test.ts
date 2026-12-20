@@ -171,12 +171,12 @@ Deno.test("rejects missing, malformed, or empty default API key configuration", 
 });
 
 Deno.test("PostgREST admin client sends the secret key as apikey only", async () => {
-  let captured: Headers | null = null;
+  const capture: { headers: Headers | null } = { headers: null };
   const secretKey = "sb_secret_ci-only";
   const client = createClient("https://project.example.test", secretKey, {
     global: {
       fetch: createSecretKeyFetch(async (input, init) => {
-        captured = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        capture.headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
         return new Response("[]", {
           status: 200,
           headers: { "Content-Type": "application/json" },
@@ -188,6 +188,7 @@ Deno.test("PostgREST admin client sends the secret key as apikey only", async ()
 
   const { error } = await client.from("profiles").select("role").limit(1);
   if (error) throw error;
+  const captured = capture.headers;
   if (!captured || captured.get("apikey") !== secretKey) {
     throw new Error("PostgREST request must retain the secret apikey header");
   }
@@ -197,14 +198,14 @@ Deno.test("PostgREST admin client sends the secret key as apikey only", async ()
 });
 
 Deno.test("Auth user client keeps publishable apikey and caller JWT bearer separate", async () => {
-  let captured: Headers | null = null;
+  const capture: { headers: Headers | null } = { headers: null };
   const publishableKey = "sb_publishable_ci-only";
   const userJwt = "synthetic-user-jwt";
   const client = createClient("https://project.example.test", publishableKey, {
     global: {
       headers: { Authorization: `Bearer ${userJwt}` },
       fetch: async (input, init) => {
-        captured = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        capture.headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
         return new Response(JSON.stringify({ id: "123e4567-e89b-42d3-a456-426614174000" }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
@@ -216,6 +217,7 @@ Deno.test("Auth user client keeps publishable apikey and caller JWT bearer separ
 
   const { error } = await client.auth.getUser(userJwt);
   if (error) throw error;
+  const captured = capture.headers;
   if (!captured || captured.get("apikey") !== publishableKey) {
     throw new Error("Auth request must send the publishable apikey");
   }
