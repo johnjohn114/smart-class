@@ -15,6 +15,10 @@ class VisitorAccountActivationTests(unittest.TestCase):
         self.assertIn("clearVisitorSession();", source)
         self.assertIn("await getVisitorAccountActive(user.id)", source)
 
+    def test_public_config_does_not_ship_a_demo_visitor_password(self):
+        config = (ROOT / "config.js").read_text(encoding="utf-8")
+        self.assertNotIn("DEMO_VISITOR_PASSWORD", config)
+
     def test_admin_ui_exposes_activation_toggle_and_uses_both_flags(self):
         source = (ROOT / "admin.js").read_text(encoding="utf-8")
         self.assertIn("data-vstatus", source)
