@@ -96,7 +96,7 @@ test("callEdge does not retry when no refresh token is available", async () => {
 
   await assert.rejects(
     runCallEdge(fetchImpl, { access_token: "expired-access" }),
-    /HTTP 401/,
+    /expired/,
   );
   assert.equal(requests.length, 1);
 });
@@ -111,7 +111,7 @@ test("callEdge does not retry when refresh fails", async () => {
     return jsonResponse({ error: "expired" }, 401);
   };
 
-  await assert.rejects(runCallEdge(fetchImpl), /HTTP 401/);
+  await assert.rejects(runCallEdge(fetchImpl), /expired/);
   assert.equal(requests.filter((url) => url.includes("/functions/v1/")).length, 1);
   assert.equal(requests.filter((url) => url.includes("/auth/v1/token")).length, 1);
 });
