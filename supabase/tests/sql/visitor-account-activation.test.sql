@@ -72,7 +72,69 @@ DO $$ DECLARE n integer; BEGIN
   IF n<>1 THEN RAISE EXCEPTION 'active visitor should see own row, got %',n; END IF;
   SELECT count(*) INTO n FROM public.visitor_accounts;
   IF n<>1 THEN RAISE EXCEPTION 'active visitor should see own active account row, got %',n; END IF;
-END $$;
+END $;
+COMMIT;
+
+-- The explicit ACL migration must remove the default PUBLIC/anon API access.
+DO $
+DECLARE
+  v_signature text;
+BEGIN
+  FOREACH v_signature IN ARRAY ARRAY[
+    'public.check_activity_badges(uuid)',
+    'public.checkin_competition(uuid,text)',
+    'public.close_my_support_ticket(uuid)',
+    'public.complete_growth_task(text)',
+    'public.create_cash_order(uuid,integer,text)',
+    'public.join_competition_waitlist(uuid,text)',
+    'public.record_growth_activity()',
+    'public.redeem_growth_reward(uuid)',
+    'public.use_growth_coupon(uuid)'
+  ] LOOP
+    IF has_function_privilege('anon', v_signature, 'EXECUTE') THEN
+      RAISE EXCEPTION 'anon must not execute %', v_signature;
+    END IF;
+    IF has_function_privilege('authenticated', v_signature, 'EXECUTE') IS DISTINCT FROM true THEN
+      RAISE EXCEPTION 'authenticated must execute %', v_signature;
+    END IF;
+    IF has_function_privilege('service_role', v_signature, 'EXECUTE') IS DISTINCT FROM true THEN
+      RAISE EXCEPTION 'service_role must execute %', v_signature;
+    END IF;
+  END LOOP;
+END $;
+
+-- An active visitor must pass the activation guard for every RPC. The minimal
+-- fixture intentionally omits unrelated business data; downstream domain errors
+-- are acceptable here, but the disabled-account guard error is not.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
+DO $
+DECLARE
+  rpc_call text;
+BEGIN
+  FOREACH rpc_call IN ARRAY ARRAY[
+    'SELECT public.checkin_competition(NULL::uuid, ''test'')',
+    'SELECT public.close_my_support_ticket(NULL::uuid)',
+    'SELECT public.complete_growth_task(''test'')',
+    'SELECT public.create_cash_order(NULL::uuid, 1, NULL)',
+    'SELECT public.join_competition_waitlist(NULL::uuid, NULL)',
+    'SELECT public.record_growth_activity()',
+    'SELECT public.redeem_growth_reward(NULL::uuid)',
+    'SELECT public.use_growth_coupon(NULL::uuid)',
+    'SELECT public.check_activity_badges()'
+  ] LOOP
+    BEGIN
+      EXECUTE rpc_call;
+    EXCEPTION WHEN OTHERS THEN
+      IF SQLERRM LIKE '此帳號目前已停用%' THEN
+        RAISE EXCEPTION 'active visitor was rejected by activation guard: %', rpc_call;
+      END IF;
+      -- Other errors originate after the activation guard and are expected
+      -- because this fixture does not model every business table/column.
+    END;
+  END LOOP;
+END $;
 COMMIT;
 
 UPDATE public.visitor_accounts SET active=false,is_active=false
