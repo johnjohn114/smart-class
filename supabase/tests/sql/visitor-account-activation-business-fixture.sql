@@ -263,3 +263,12 @@ INSERT INTO public.growth_rewards(
 
 INSERT INTO public.activity_badges(id,active,requirement_type,requirement_value)
 VALUES ('66666666-6666-4666-8666-666666666666',true,'first_activity',1);
+
+-- Coupon used by the successful coupon-consumption RPC test.
+INSERT INTO public.coupons(id,user_id,title,description,code,discount,used)
+VALUES (
+ '55555555-5555-4555-8555-555555555555',
+ '11111111-1111-4111-8111-111111111111',
+ 'CI Coupon To Use','Disposable integration fixture',
+ 'CI-USE-COUPON',5,false
+);
