@@ -85,7 +85,7 @@ class VisitorAccountActivationTests(unittest.TestCase):
     def test_migration_installs_restrictive_active_account_gates(self):
         migration = (
             ROOT / "supabase" / "migrations"
-            / "202612120001_visitor_account_disable_enable.sql"
+            / "202612200001_visitor_account_disable_enable.sql"
         ).read_text(encoding="utf-8")
         self.assertIn("CHECK (active = is_active)", migration)
         self.assertIn("SECURITY DEFINER", migration)
