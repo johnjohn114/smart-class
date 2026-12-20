@@ -81,7 +81,7 @@ WHERE id='11111111-1111-4111-8111-111111111111';
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
-DO $ DECLARE n integer; rpc_call text; BEGIN
+DO $$ DECLARE n integer; rpc_call text; BEGIN
   SELECT count(*) INTO n FROM public.member_data;
   IF n<>0 THEN RAISE EXCEPTION 'inactive visitor must not see private rows, got %',n; END IF;
   SELECT count(*) INTO n FROM public.visitor_accounts;
