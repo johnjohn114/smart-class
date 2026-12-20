@@ -4,7 +4,7 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
-END $;
+END $$;
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE
@@ -73,7 +73,7 @@ DO $$ DECLARE n integer; BEGIN
   IF n<>1 THEN RAISE EXCEPTION 'active visitor should see own row, got %',n; END IF;
   SELECT count(*) INTO n FROM public.visitor_accounts;
   IF n<>1 THEN RAISE EXCEPTION 'active visitor should see own active account row, got %',n; END IF;
-END $;
+END $$;
 COMMIT;
 
 -- The explicit ACL migration must remove the default PUBLIC/anon API access.
@@ -102,7 +102,7 @@ BEGIN
       RAISE EXCEPTION 'service_role must execute %', v_signature;
     END IF;
   END LOOP;
-END $;
+END $$;
 
 -- An active visitor must pass the activation guard for every RPC. The minimal
 -- fixture intentionally omits unrelated business data; downstream domain errors
@@ -135,7 +135,7 @@ BEGIN
       -- because this fixture does not model every business table/column.
     END;
   END LOOP;
-END $;
+END $$;
 COMMIT;
 
 UPDATE public.visitor_accounts SET active=false,is_active=false
