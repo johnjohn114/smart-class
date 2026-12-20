@@ -128,3 +128,98 @@ Deno.test("reports concurrent status changes instead of overwriting them", async
   if (response.status !== 409) throw new Error("stale status update must return 409");
 });
 
+
+
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import {
+  createSecretKeyFetch,
+  parseDefaultApiKey,
+} from "../../functions/set-visitor-status/api-keys.ts";
+
+Deno.test("parses default publishable and secret keys from JSON environment values", () => {
+  const publishable = parseDefaultApiKey(
+    JSON.stringify({ default: "sb_publishable_ci-only", secondary: "ignored" }),
+    "SUPABASE_PUBLISHABLE_KEYS",
+  );
+  const secret = parseDefaultApiKey(
+    JSON.stringify({ default: "sb_secret_ci-only" }),
+    "SUPABASE_SECRET_KEYS",
+  );
+  if (publishable !== "sb_publishable_ci-only") throw new Error("wrong default publishable key");
+  if (secret !== "sb_secret_ci-only") throw new Error("wrong default secret key");
+});
+
+Deno.test("rejects missing, malformed, or empty default API key configuration", () => {
+  const invalidValues: Array<string | undefined> = [
+    undefined,
+    "",
+    "{",
+    "[]",
+    JSON.stringify({}),
+    JSON.stringify({ default: "" }),
+    JSON.stringify({ default: 42 }),
+  ];
+  for (const value of invalidValues) {
+    let rejected = false;
+    try {
+      parseDefaultApiKey(value, "SUPABASE_SECRET_KEYS");
+    } catch {
+      rejected = true;
+    }
+    if (!rejected) throw new Error("invalid key configuration must be rejected");
+  }
+});
+
+Deno.test("PostgREST admin client sends the secret key as apikey only", async () => {
+  let captured: Headers | null = null;
+  const secretKey = "sb_secret_ci-only";
+  const client = createClient("https://project.example.test", secretKey, {
+    global: {
+      fetch: createSecretKeyFetch(async (input, init) => {
+        captured = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        return new Response("[]", {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+
+  const { error } = await client.from("profiles").select("role").limit(1);
+  if (error) throw error;
+  if (!captured || captured.get("apikey") !== secretKey) {
+    throw new Error("PostgREST request must retain the secret apikey header");
+  }
+  if (captured.has("Authorization")) {
+    throw new Error("secret key must never be sent as an Authorization bearer token");
+  }
+});
+
+Deno.test("Auth user client keeps publishable apikey and caller JWT bearer separate", async () => {
+  let captured: Headers | null = null;
+  const publishableKey = "sb_publishable_ci-only";
+  const userJwt = "synthetic-user-jwt";
+  const client = createClient("https://project.example.test", publishableKey, {
+    global: {
+      headers: { Authorization: `Bearer ${userJwt}` },
+      fetch: async (input, init) => {
+        captured = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        return new Response(JSON.stringify({ id: "123e4567-e89b-42d3-a456-426614174000" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+
+  const { error } = await client.auth.getUser(userJwt);
+  if (error) throw error;
+  if (!captured || captured.get("apikey") !== publishableKey) {
+    throw new Error("Auth request must send the publishable apikey");
+  }
+  if (captured.get("Authorization") !== `Bearer ${userJwt}`) {
+    throw new Error("Auth request must preserve the caller JWT bearer token");
+  }
+});
