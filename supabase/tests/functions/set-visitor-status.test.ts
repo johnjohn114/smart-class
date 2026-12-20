@@ -36,7 +36,9 @@ function request(
   return new Request("https://edge.example.test/set-visitor-status", {
     method: options.method ?? "POST",
     headers,
-    body: options.rawBody ?? JSON.stringify(body),
+    body: (options.method === "GET" || options.method === "HEAD")
+      ? undefined
+      : options.rawBody ?? JSON.stringify(body),
   });
 }
 
