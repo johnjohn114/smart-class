@@ -142,7 +142,7 @@ CREATE TABLE private.maintenance_audit_logs (
   event_id uuid NOT NULL REFERENCES private.maintenance_events(id) ON DELETE RESTRICT,
   admin_id uuid NOT NULL DEFAULT auth.uid(),
   action text NOT NULL,
-  reason text NOT NULL CHECK (pg_catalog.char_length(reason) BETWEEN 1 AND 500),
+  reason text NOT NULL CHECK (pg_catalog.char_length(reason) BETWEEN 1 AND 200),
   before_data jsonb,
   after_data jsonb,
   created_at timestamptz NOT NULL DEFAULT pg_catalog.now()
@@ -574,7 +574,7 @@ BEGIN
   IF v_key IS NULL OR v_title IS NULL OR v_title='' OR pg_catalog.char_length(v_title)>200
      OR v_message IS NULL OR v_message='' OR pg_catalog.char_length(v_message)>4000
      OR (v_note IS NOT NULL AND pg_catalog.char_length(v_note)>4000)
-     OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>500
+     OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>200
      OR v_start IS NULL OR v_end IS NULL OR v_start>=v_end
      OR v_status IS NULL OR v_status NOT IN ('draft','scheduled') THEN
     RAISE EXCEPTION USING ERRCODE='22023', MESSAGE='VALIDATION_ERROR';
@@ -713,7 +713,7 @@ BEGIN
   v_key := (p_request->>'idempotency_key')::uuid;
   v_reason := pg_catalog.btrim(p_request->>'reason');
   IF v_key IS NULL OR p_request->>'event_id' IS NULL OR p_request->>'expected_version' IS NULL
-     OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>500
+     OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>200
      OR (p_request->>'expected_version')::bigint<1 THEN
     RAISE EXCEPTION USING ERRCODE='22023', MESSAGE='VALIDATION_ERROR';
   END IF;
@@ -905,7 +905,7 @@ BEGIN
   v_reason := pg_catalog.btrim(p_request->>'reason');
   v_action := p_request->>'action';
   IF v_key IS NULL OR p_request->>'event_id' IS NULL OR p_request->>'expected_version' IS NULL
-     OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>500
+     OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>200
      OR (p_request->>'expected_version')::bigint<1
      OR v_action IS NULL OR v_action NOT IN ('schedule','cancel','complete') THEN
     RAISE EXCEPTION USING ERRCODE='22023', MESSAGE='VALIDATION_ERROR';
