@@ -136,27 +136,25 @@ CREATE TABLE public.growth_user_tasks (
   completed_at timestamptz,
   PRIMARY KEY (user_id,task_id,cycle_key)
 );
-CREATE TABLE public.growth_rewards (
-  id uuid PRIMARY KEY,
-  enabled boolean NOT NULL,
-  available_from timestamptz,
-  available_until timestamptz,
-  point_cost integer NOT NULL,
-  min_level text,
-  required_achievement_id uuid,
-  user_limit integer,
-  total_limit integer,
-  redeemed_count integer DEFAULT 0,
-  code text,
-  coupon_expires_days integer,
-  coupon_title text,
-  title text NOT NULL,
-  coupon_description text,
-  description text,
-  coupon_discount numeric(12,2),
-  category text,
-  updated_at timestamptz
-);
+ALTER TABLE public.growth_rewards
+  ADD COLUMN enabled boolean NOT NULL DEFAULT true,
+  ADD COLUMN available_from timestamptz,
+  ADD COLUMN available_until timestamptz,
+  ADD COLUMN point_cost integer NOT NULL DEFAULT 0,
+  ADD COLUMN min_level text,
+  ADD COLUMN required_achievement_id uuid,
+  ADD COLUMN user_limit integer,
+  ADD COLUMN total_limit integer,
+  ADD COLUMN redeemed_count integer DEFAULT 0,
+  ADD COLUMN code text,
+  ADD COLUMN coupon_expires_days integer,
+  ADD COLUMN coupon_title text,
+  ADD COLUMN title text,
+  ADD COLUMN coupon_description text,
+  ADD COLUMN description text,
+  ADD COLUMN coupon_discount numeric(12,2),
+  ADD COLUMN category text,
+  ADD COLUMN updated_at timestamptz;
 CREATE TABLE public.growth_user_achievements (
   user_id uuid NOT NULL,
   achievement_id uuid NOT NULL,
