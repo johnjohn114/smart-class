@@ -1013,9 +1013,9 @@ RETURNS jsonb
 LANGUAGE sql
 SECURITY INVOKER
 SET search_path = ''
-AS $
+AS $$
   SELECT private.maintenance_admin_list_internal(p_request);
-$;
+$$;
 
 
 -- Public invoker wrapper: the validated implementation is isolated in private.
@@ -1024,9 +1024,9 @@ RETURNS jsonb
 LANGUAGE sql
 SECURITY INVOKER
 SET search_path = ''
-AS $
+AS $$
   SELECT private.maintenance_event_create_internal(p_request);
-$;
+$$;
 
 
 -- Public invoker wrapper: the validated implementation is isolated in private.
@@ -1035,9 +1035,9 @@ RETURNS jsonb
 LANGUAGE sql
 SECURITY INVOKER
 SET search_path = ''
-AS $
+AS $$
   SELECT private.maintenance_event_update_internal(p_request);
-$;
+$$;
 
 
 -- Public invoker wrapper: the validated implementation is isolated in private.
@@ -1046,9 +1046,9 @@ RETURNS jsonb
 LANGUAGE sql
 SECURITY INVOKER
 SET search_path = ''
-AS $
+AS $$
   SELECT private.maintenance_event_action_internal(p_request);
-$;
+$$;
 
 -- RPC ACLs: revoke PostgreSQL's default PUBLIC EXECUTE first.
 REVOKE ALL ON FUNCTION public.maintenance_status_public(jsonb) FROM PUBLIC;
