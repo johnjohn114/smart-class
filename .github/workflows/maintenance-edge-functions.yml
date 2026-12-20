@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - feature/maintenance-system
+      - feature/maintenance-backend-hardening-20261220
       - fix/visitor-account-disable-enable
       - fix/26-12-18-migration-compatibility-repair
       - fix/26-12-16-activity-leaderboard-hardening
@@ -306,6 +307,10 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/maintenance-postgres-isolated.test.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE maintenance_draft_test"
+          psql postgresql://postgres:postgres@localhost:5432/maintenance_draft_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/maintenance-draft-postgres-isolated.test.sql
 
       - name: Run growth function authorization regression tests
         env:
