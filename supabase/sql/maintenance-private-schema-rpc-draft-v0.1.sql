@@ -84,7 +84,7 @@ BEGIN
 END
 $preflight$;
 
-CREATE SCHEMA IF NOT EXISTS private;
+CREATE SCHEMA IF NOT EXISTS private AUTHORIZATION postgres;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
 GRANT USAGE ON SCHEMA private TO anon, authenticated;
 
