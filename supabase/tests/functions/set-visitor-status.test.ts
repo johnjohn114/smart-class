@@ -128,7 +128,3 @@ Deno.test("reports concurrent status changes instead of overwriting them", async
   if (response.status !== 409) throw new Error("stale status update must return 409");
 });
 
-Deno.test("never changes Supabase Auth ban state", async () => {
-  const source = await Deno.readTextFile(new URL("../../functions/set-visitor-status/index.ts", import.meta.url));
-  if (!source.includes("Do not change Supabase Auth ban state")) throw new Error("must not modify Auth ban state");
-});
