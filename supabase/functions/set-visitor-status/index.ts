@@ -1,4 +1,4 @@
-import "jsr:@supabase/supabase-js@2";
+import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const ALLOWED_ORIGIN = "https://johnjohn114.github.io";
 const MAX_BODY_BYTES = 4096;
