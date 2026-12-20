@@ -1,6 +1,6 @@
 name: Maintenance Edge Function Checks
 # Visitor activation checks run on the dedicated hardening branch.
-# Includes disposable PostgreSQL 17 checks for default ACLs and trigger side effects.
+# Includes disposable PostgreSQL 17 checks for default ACLs, trigger side effects, and the maintenance SQL draft.
 
 on:
   workflow_dispatch:
