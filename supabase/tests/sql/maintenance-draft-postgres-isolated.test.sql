@@ -105,7 +105,7 @@ BEGIN
 END
 $leaderboard_preservation$;
 
-DO $
+DO $anon_acl$
 BEGIN
   IF has_function_privilege('anon', 'public.maintenance_event_create(jsonb)', 'EXECUTE')
      OR has_function_privilege('anon', 'public.maintenance_event_update(jsonb)', 'EXECUTE')
@@ -117,7 +117,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL: anon cannot execute the public status RPC';
   END IF;
 END
-$$;
+$anon_acl$;
 
 -- Anonymous caller can read the public status function, but no maintenance is active yet.
 SET ROLE anon;
