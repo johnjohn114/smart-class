@@ -1,16 +1,32 @@
--- Maintenance private schema + RPC draft v0.1
+-- Maintenance private schema + RPC draft v0.2
 -- DEVELOPMENT DRAFT ONLY. DO NOT RUN AGAINST PRODUCTION.
 -- Architecture: user JWT + SECURITY INVOKER + RLS. No service_role impersonation.
 -- Preconditions: public.is_admin() exists and is callable by authenticated users.
 -- This file is intentionally not stored under supabase/migrations/.
+-- Existing private schema is accepted ONLY when postgres-owned and empty; other objects require manual reconciliation.
 
 DO $preflight$
 BEGIN
   IF pg_catalog.to_regprocedure('public.is_admin()') IS NULL THEN
     RAISE EXCEPTION 'PRECONDITION_FAILED: public.is_admin() is required';
   END IF;
-  IF EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'private') THEN
-    RAISE EXCEPTION 'PRECONDITION_FAILED: private schema already exists; inspect it before applying this draft';
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_namespace n
+    WHERE n.nspname = 'private'
+      AND pg_catalog.pg_get_userbyid(n.nspowner) <> 'postgres'
+  ) THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: existing private schema is not owned by postgres; inspect ownership before applying';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_proc p
+    JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'private'
+  ) THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: private schema contains existing objects; reconcile them before applying';
   END IF;
   IF pg_catalog.to_regprocedure('public.maintenance_status_public(jsonb)') IS NOT NULL
      OR pg_catalog.to_regprocedure('public.maintenance_admin_list(jsonb)') IS NOT NULL
@@ -22,7 +38,7 @@ BEGIN
 END
 $preflight$;
 
-CREATE SCHEMA private;
+CREATE SCHEMA IF NOT EXISTS private;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
 GRANT USAGE ON SCHEMA private TO anon, authenticated;
 
