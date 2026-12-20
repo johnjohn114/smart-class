@@ -24,6 +24,10 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
         self.assertIn("private schema contains existing objects", self.sql)
         self.assertIn("pg_catalog.pg_ts_config", self.sql)
 
+    def test_preflight_requires_postgres_execution_role(self):
+        self.assertIn("IF current_user <> 'postgres' THEN", self.sql)
+        self.assertIn("SECURITY DEFINER helpers must be owned by the trusted postgres role", self.sql)
+
     def test_every_private_table_has_rls(self):
         for table in TABLES:
             with self.subTest(table=table):
