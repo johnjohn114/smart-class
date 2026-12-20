@@ -9,6 +9,11 @@ BEGIN;
 
 DO $preflight$
 BEGIN
+  -- SECURITY DEFINER helpers must be owned by the trusted postgres role.
+  -- Fail closed if this draft is run under a different SQL Editor/migration role.
+  IF current_user <> 'postgres' THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: run this draft as postgres so privileged function ownership is predictable';
+  END IF;
   IF pg_catalog.to_regprocedure('public.is_admin()') IS NULL THEN
     RAISE EXCEPTION 'PRECONDITION_FAILED: public.is_admin() is required';
   END IF;
