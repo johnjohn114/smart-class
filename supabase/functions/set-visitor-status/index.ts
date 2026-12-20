@@ -133,20 +133,59 @@ export function createSetVisitorStatusHandler(
   };
 }
 
+function readDefaultApiKey(envName: "SUPABASE_PUBLISHABLE_KEYS" | "SUPABASE_SECRET_KEYS"): string {
+  const raw = Deno.env.get(envName);
+  if (!raw) throw new Error(`Missing Supabase environment variable: ${envName}`);
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`Invalid JSON in Supabase environment variable: ${envName}`);
+  }
+
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    typeof (parsed as Record<string, unknown>).default !== "string" ||
+    !(parsed as Record<string, string>).default.trim()
+  ) {
+    throw new Error(`Default API key is missing from Supabase environment variable: ${envName}`);
+  }
+
+  return (parsed as Record<string, string>).default;
+}
+
 function createProductionDependencies(): StatusDependencies {
   const url = Deno.env.get("SUPABASE_URL");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!url || !anonKey || !serviceRoleKey) throw new Error("Supabase Edge Function 環境變數未設定完整");
+  const publishableKey = readDefaultApiKey("SUPABASE_PUBLISHABLE_KEYS");
+  const secretKey = readDefaultApiKey("SUPABASE_SECRET_KEYS");
+  if (!url) throw new Error("Supabase Edge Function URL is not configured");
 
-  // The service-role client stays server-side and is used only after caller JWT verification.
-  const adminClient = createClient(url, serviceRoleKey);
+  // New Supabase API keys are not JWTs. Send the secret key in apikey only;
+  // never let supabase-js turn it into an Authorization: Bearer header.
+  const adminFetch: typeof fetch = (input, init) => {
+    const headers = new Headers(input instanceof Request ? input.headers : undefined);
+    if (init?.headers) {
+      new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+    }
+    headers.delete("Authorization");
+    return fetch(input, { ...init, headers });
+  };
+
+  const adminClient = createClient(url, secretKey, {
+    global: { fetch: adminFetch },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
 
   return {
     async authenticate(token) {
-      const userClient = createClient(url, anonKey, {
+      // The publishable key is sent as apikey; the caller's JWT remains the
+      // Authorization bearer token and is independently verified with Auth.
+      const userClient = createClient(url, publishableKey, {
         global: { headers: { Authorization: `Bearer ${token}` } },
-        auth: { persistSession: false, autoRefreshToken: false },
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       });
       const { data: { user }, error: authError } = await userClient.auth.getUser();
       if (authError || !user) return null;
@@ -189,7 +228,6 @@ function createProductionDependencies(): StatusDependencies {
     },
   };
 }
-
 if (import.meta.main) {
   try {
     Deno.serve(createSetVisitorStatusHandler(createProductionDependencies()));
