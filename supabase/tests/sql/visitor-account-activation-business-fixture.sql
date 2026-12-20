@@ -92,20 +92,20 @@ CREATE TABLE public.order_items (
   quantity integer NOT NULL,
   subtotal numeric(12,2) NOT NULL
 );
-CREATE TABLE public.competition_waitlist (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  competition_id uuid NOT NULL,
-  user_id uuid NOT NULL,
-  member_no text,
-  nickname text,
-  email text,
-  note text,
-  position integer NOT NULL,
-  status text NOT NULL DEFAULT 'waiting',
-  created_at timestamptz NOT NULL DEFAULT now(),
-  promoted_at timestamptz,
-  UNIQUE (competition_id,user_id)
-);
+ALTER TABLE public.competition_waitlist
+  ALTER COLUMN id SET DEFAULT gen_random_uuid(),
+  ADD COLUMN competition_id uuid,
+  ADD COLUMN user_id uuid,
+  ADD COLUMN member_no text,
+  ADD COLUMN nickname text,
+  ADD COLUMN email text,
+  ADD COLUMN note text,
+  ADD COLUMN position integer,
+  ADD COLUMN status text DEFAULT 'waiting',
+  ADD COLUMN created_at timestamptz DEFAULT now(),
+  ADD COLUMN promoted_at timestamptz;
+CREATE UNIQUE INDEX competition_waitlist_ci_unique
+  ON public.competition_waitlist(competition_id,user_id);
 CREATE TABLE public.growth_activity_days (
   user_id uuid NOT NULL,
   activity_date date NOT NULL,
