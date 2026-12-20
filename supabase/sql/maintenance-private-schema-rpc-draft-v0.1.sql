@@ -123,6 +123,8 @@ GRANT USAGE ON SCHEMA private TO anon, authenticated;
 -- or callable function privileges. This is scoped to the private schema only.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private
   REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres
+  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
 
