@@ -162,7 +162,7 @@ $future_table_acl$;
 DROP TABLE private.maintenance_default_acl_probe;
 
 CREATE FUNCTION private.maintenance_default_acl_function_probe()
-RETURNS integer LANGUAGE sql AS $ SELECT 1 $;
+RETURNS integer LANGUAGE sql AS $probe$ SELECT 1 $probe$;
 DO $future_function_acl$
 BEGIN
   IF has_function_privilege('anon', 'private.maintenance_default_acl_function_probe()', 'EXECUTE')
