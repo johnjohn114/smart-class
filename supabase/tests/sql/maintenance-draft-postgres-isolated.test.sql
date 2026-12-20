@@ -47,13 +47,65 @@ AS $$
 $$;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
 
--- Pre-create an empty postgres-owned private schema to exercise safe schema reuse.
+-- Recreate the existing production leaderboard helper in this isolated database.
+-- The maintenance draft must preserve this function and its anon/authenticated EXECUTE grants.
+CREATE TABLE public.profiles (id uuid PRIMARY KEY, nickname text);
+CREATE TABLE public.competition_attendance (
+  user_id uuid NOT NULL,
+  status text,
+  points_awarded integer,
+  completion_points_awarded integer
+);
 CREATE SCHEMA private AUTHORIZATION postgres;
+CREATE FUNCTION private.activity_public_leaderboard_rows()
+RETURNS TABLE(nickname text, attended_count integer, activity_points integer)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $
+  SELECT
+    max(COALESCE(NULLIF(btrim(p.nickname), ''), '會員')) AS nickname,
+    count(*) FILTER (
+      WHERE a.status = ANY (ARRAY['checked_in'::text, 'late'::text])
+    )::integer AS attended_count,
+    (
+      COALESCE(sum(a.points_awarded), 0::bigint)
+      + COALESCE(sum(a.completion_points_awarded), 0::bigint)
+    )::integer AS activity_points
+  FROM public.competition_attendance AS a
+  LEFT JOIN public.profiles AS p ON p.id = a.user_id
+  GROUP BY a.user_id;
+$;
+GRANT EXECUTE ON FUNCTION private.activity_public_leaderboard_rows() TO anon, authenticated;
 
 -- Apply the exact maintenance SQL draft under test in this ephemeral database.
 \ir ../../sql/maintenance-private-schema-rpc-draft-v0.1.sql
 
-DO $$
+DO $leaderboard_preservation$
+BEGIN
+  IF pg_catalog.to_regprocedure('private.activity_public_leaderboard_rows()') IS NULL THEN
+    RAISE EXCEPTION 'FAIL: existing leaderboard helper was removed';
+  END IF;
+  IF NOT has_function_privilege('anon', 'private.activity_public_leaderboard_rows()', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'private.activity_public_leaderboard_rows()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'FAIL: existing leaderboard helper EXECUTE grants changed';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_proc p
+    JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'private'
+      AND p.proname = 'activity_public_leaderboard_rows'
+      AND p.prosecdef = true
+      AND p.provolatile = 's'
+      AND p.proconfig @> ARRAY['search_path=""']
+  ) THEN
+    RAISE EXCEPTION 'FAIL: existing leaderboard helper security properties changed';
+  END IF;
+END
+$leaderboard_preservation$;
+
+DO $
 BEGIN
   IF has_function_privilege('anon', 'public.maintenance_event_create(jsonb)', 'EXECUTE')
      OR has_function_privilege('anon', 'public.maintenance_event_update(jsonb)', 'EXECUTE')
