@@ -63,7 +63,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $leaderboard$
   SELECT
     max(COALESCE(NULLIF(btrim(p.nickname), ''), '會員')) AS nickname,
     count(*) FILTER (
@@ -76,7 +76,7 @@ AS $
   FROM public.competition_attendance AS a
   LEFT JOIN public.profiles AS p ON p.id = a.user_id
   GROUP BY a.user_id;
-$;
+$leaderboard$;
 GRANT EXECUTE ON FUNCTION private.activity_public_leaderboard_rows() TO anon, authenticated;
 
 -- Apply the exact maintenance SQL draft under test in this ephemeral database.
