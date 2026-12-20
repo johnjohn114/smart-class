@@ -1,11 +1,11 @@
--- Maintenance private schema + RPC draft v0.2
+-- Maintenance private schema + RPC draft v0.3
 -- Apply atomically: prevents partially installed objects/default PUBLIC EXECUTE exposure.
 BEGIN;
 -- DEVELOPMENT DRAFT ONLY. DO NOT RUN AGAINST PRODUCTION.
 -- Architecture: user JWT + SECURITY INVOKER + RLS. No service_role impersonation.
 -- Preconditions: public.is_admin() exists and is callable by authenticated users.
 -- This file is intentionally not stored under supabase/migrations/.
--- Existing private schema is accepted ONLY when postgres-owned and empty; other objects require manual reconciliation.
+-- Existing private schema may contain only the pre-existing public leaderboard helper; preserve it unchanged.
 
 DO $preflight$
 BEGIN
@@ -29,6 +29,10 @@ BEGIN
     SELECT 1 FROM pg_catalog.pg_proc p
     JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'private'
+      AND NOT (
+        p.proname = 'activity_public_leaderboard_rows'
+        AND pg_catalog.pg_get_function_identity_arguments(p.oid) = ''
+      )
   ) OR EXISTS (
     SELECT 1 FROM pg_catalog.pg_type t
     JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
@@ -75,6 +79,27 @@ BEGIN
     WHERE n.nspname = 'private'
   ) THEN
     RAISE EXCEPTION 'PRECONDITION_FAILED: private schema contains existing objects; reconcile them before applying';
+  END IF;
+  -- Preserve the existing public leaderboard helper, but fail closed if its
+  -- security contract differs from the production object already reviewed.
+  IF pg_catalog.to_regprocedure('private.activity_public_leaderboard_rows()') IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1
+       FROM pg_catalog.pg_proc p
+       JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname = 'private'
+         AND p.proname = 'activity_public_leaderboard_rows'
+         AND pg_catalog.pg_get_function_identity_arguments(p.oid) = ''
+         AND pg_catalog.pg_get_userbyid(p.proowner) = 'postgres'
+         AND p.prosecdef = true
+         AND p.provolatile = 's'
+         AND p.proconfig @> ARRAY['search_path=""']
+         AND pg_catalog.pg_get_function_result(p.oid)
+             = 'TABLE(nickname text, attended_count integer, activity_points integer)'
+         AND pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+         AND pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+     ) THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: existing leaderboard helper security contract differs; inspect before applying';
   END IF;
   IF pg_catalog.to_regprocedure('public.maintenance_status_public(jsonb)') IS NOT NULL
      OR pg_catalog.to_regprocedure('public.maintenance_admin_list(jsonb)') IS NOT NULL
@@ -240,7 +265,9 @@ CREATE POLICY maintenance_idempotency_admin_insert
 -- This is scoped to the newly-created private schema and avoids inheriting broader grants.
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA private FROM PUBLIC, anon, authenticated;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA private FROM PUBLIC, anon, authenticated;
-REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA private FROM PUBLIC, anon, authenticated;
+-- Do NOT reset all private function ACLs: this schema already contains
+-- private.activity_public_leaderboard_rows(), whose existing grants must remain intact.
+-- New maintenance trigger helpers are explicitly revoked below.
 
 -- Internal notes are isolated in an admin-only table, independent of public event-row visibility.
 -- Keep private excluded from Data API Exposed schemas as an additional security boundary.
