@@ -27,4 +27,5 @@ Scope: review only. This document does not authorize applying SQL, changing Supa
 ## Release gate
 
 - Passing isolated SQL tests and CI does not prove the hosted Data API Exposed schemas setting.
+- Re-run CI after the final code or test change, and confirm the successful workflow run's head SHA exactly matches the latest maintenance-branch commit.
 - Do not apply this draft to production, deploy, or merge until the dashboard checks above and a final production read-only permission/owner audit have been completed and explicitly approved.
