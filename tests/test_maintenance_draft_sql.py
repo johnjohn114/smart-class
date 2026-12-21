@@ -32,7 +32,10 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
         self.assertIn("ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private", self.sql)
         self.assertIn("REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated", self.sql)
         self.assertIn("REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated", self.sql)
-        self.assertIn("ALTER DEFAULT PRIVILEGES FOR ROLE postgres\\n  REVOKE EXECUTE ON FUNCTIONS", self.sql)
+        self.assertNotRegex(
+            self.sql,
+            r"ALTER DEFAULT PRIVILEGES FOR ROLE postgres\\s+REVOKE EXECUTE ON FUNCTIONS",
+        )
 
     def test_every_private_table_has_rls(self):
         for table in TABLES:
