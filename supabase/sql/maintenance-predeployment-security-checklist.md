@@ -11,6 +11,7 @@ Scope: review only. This document does not authorize applying SQL, changing Supa
 - Confirm anon/authenticated have no direct INSERT, UPDATE, or DELETE privileges on maintenance tables.
 - Confirm RLS is enabled on every maintenance table and policies match the intended public/admin access model.
 - Confirm default privileges for objects created by postgres in schema private revoke table privileges and function EXECUTE from PUBLIC, anon, and authenticated.
+- Keep default-privilege changes scoped to schema private. Do not add a global postgres function-default revoke: it would also affect future functions in public/storage and other schemas. Public RPC wrappers must instead revoke PUBLIC/anon EXECUTE and grant only their intended roles explicitly.
 - Confirm every SECURITY DEFINER function has a fixed empty search_path, schema-qualified object references, explicit authentication/administrator checks, and narrowly scoped EXECUTE grants.
 - Confirm public RPC wrappers are SECURITY INVOKER and their EXECUTE grants match the intended public/admin audience.
 - Preserve the pre-existing `private.activity_public_leaderboard_rows()` function and its reviewed security properties.
