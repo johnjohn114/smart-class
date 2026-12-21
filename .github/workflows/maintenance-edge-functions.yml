@@ -35,6 +35,7 @@ on:
       - "supabase/tests/functions/**"
       - "supabase/tests/sql/**"
       - "supabase/sql/**"
+      - "docs/maintenance-production-release-checklist-v0.1.md"
       - "supabase/migrations/**"
       - "supabase/tests/sql/growth-function-authorization.test.sql"
       - "supabase/migrations/202611160001_growth_function_authorization_hardening.sql"
