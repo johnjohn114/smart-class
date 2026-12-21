@@ -34,7 +34,7 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
         self.assertIn("REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated", self.sql)
         self.assertRegex(
             self.sql,
-            r"ALTER DEFAULT PRIVILEGES FOR ROLE postgres\\s+REVOKE EXECUTE ON FUNCTIONS",
+            r"ALTER DEFAULT PRIVILEGES FOR ROLE postgres\s+REVOKE EXECUTE ON FUNCTIONS",
         )
         self.assertIn("global defaults", self.sql)
         self.assertIn("future functions in public,", self.sql)
@@ -44,14 +44,14 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
             with self.subTest(table=table):
                 self.assertRegex(
                     self.sql,
-                    rf"ALTER TABLE private\\.{table} ENABLE ROW LEVEL SECURITY;",
+                    rf"ALTER TABLE private\.{table} ENABLE ROW LEVEL SECURITY;",
                 )
 
     def test_public_admin_rpcs_are_invoker_wrappers_and_private_impls_are_hardened(self):
         for rpc in RPCS:
             with self.subTest(rpc=rpc):
                 match = re.search(
-                    rf"CREATE FUNCTION public\\.{rpc}\\(p_request jsonb\\)(.*?)(?:\\n\\s*)?\\$\\$;",
+                    rf"CREATE FUNCTION public\.{rpc}\(p_request jsonb\)(.*?)(?:\n\s*)?\$\$;",
                     self.sql,
                     re.I | re.S,
                 )
@@ -61,18 +61,18 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
         for rpc in RPCS[1:]:
             with self.subTest(private_impl=rpc):
                 match = re.search(
-                    rf"CREATE FUNCTION private\\.{rpc}_internal\\(p_request jsonb\\)(.*?)(?:\\n\\s*)?\\$\\$;",
+                    rf"CREATE FUNCTION private\.{rpc}_internal\(p_request jsonb\)(.*?)(?:\n\s*)?\$\$;",
                     self.sql,
                     re.I | re.S,
                 )
                 self.assertIsNotNone(match)
                 self.assertRegex(match.group(1), r"SECURITY DEFINER")
                 self.assertRegex(match.group(1), r"SET search_path = ''")
-                self.assertRegex(match.group(1), r"public\\.is_admin\\(\\)")
-                self.assertRegex(match.group(1), r"auth\\.uid\\(\\) IS NULL|v_actor IS NULL")
+                self.assertRegex(match.group(1), r"public\.is_admin\(\)")
+                self.assertRegex(match.group(1), r"auth\.uid\(\) IS NULL|v_actor IS NULL")
 
     def test_authenticated_has_no_direct_private_table_dml(self):
-        self.assertNotRegex(self.sql, r"GRANT\\s+(?:INSERT|UPDATE|DELETE)\\b[^;]*TO\\s+authenticated")
+        self.assertNotRegex(self.sql, r"GRANT\s+(?:INSERT|UPDATE|DELETE)\b[^;]*TO\s+authenticated")
         self.assertIn("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA private FROM PUBLIC, anon, authenticated;", self.sql)
         self.assertIn("GRANT SELECT ON private.maintenance_audit_logs TO authenticated;", self.sql)
 
@@ -80,7 +80,7 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
         for rpc in RPCS[1:]:
             self.assertRegex(
                 self.sql,
-                rf"REVOKE ALL ON FUNCTION public\\.{rpc}\\(jsonb\\) FROM PUBLIC, anon;",
+                rf"REVOKE ALL ON FUNCTION public\.{rpc}\(jsonb\) FROM PUBLIC, anon;",
             )
         self.assertIn(
             "GRANT EXECUTE ON FUNCTION public.maintenance_status_public(jsonb) TO anon, authenticated;",
@@ -91,11 +91,11 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
         self.assertIn("char_length(internal_note) <= 4000", self.sql)
         self.assertNotRegex(
             self.sql,
-            r"CREATE TABLE private\\.maintenance_events\\s*\\([^;]*\\binternal_note\\b",
+            r"CREATE TABLE private\.maintenance_events\s*\([^;]*\binternal_note\b",
         )
         self.assertNotIn("GRANT INSERT (event_id,internal_note)", self.sql)
         self.assertNotIn("GRANT UPDATE (internal_note,updated_at)", self.sql)
-        self.assertNotRegex(self.sql, r"GRANT\\s+(?:INSERT|UPDATE|DELETE)\\b[^;]*TO\\s+authenticated")
+        self.assertNotRegex(self.sql, r"GRANT\s+(?:INSERT|UPDATE|DELETE)\b[^;]*TO\s+authenticated")
 
     def test_audit_log_is_append_only(self):
         self.assertIn("BEFORE UPDATE OR DELETE ON private.maintenance_audit_logs", self.sql)
