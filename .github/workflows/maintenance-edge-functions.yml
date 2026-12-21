@@ -25,6 +25,7 @@ on:
       - "tests/test_visitor_account_activation.py"
       - "tests/test_growth_reward_admin_null_guard.py"
       - "tests/test_verify_maintenance_sql_draft.py"
+      - "tests/test_maintenance_draft_sql.py"
       - "scripts/verify_maintenance_sql_draft.py"
       - "tests/test_activity_leaderboard_privacy.py"
       - "tests/test_supabase_api_schema_exposure.py"
@@ -145,6 +146,8 @@ jobs:
 
       - name: Test maintenance SQL static guardrails
         run: python -m unittest discover -s tests -p 'test_verify_maintenance_sql_draft.py'
+      - name: Test maintenance draft SQL contract
+        run: python -m unittest discover -s tests -p 'test_maintenance_draft_sql.py'
 
   maintenance-gotrue-postgrest-integration:
     name: GoTrue-issued JWT and PostgREST integration
