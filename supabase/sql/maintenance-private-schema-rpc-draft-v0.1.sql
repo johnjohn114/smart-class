@@ -122,12 +122,14 @@ GRANT USAGE ON SCHEMA private TO anon, authenticated;
 -- Private tables: revoke future client table privileges in this schema.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private
   REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated;
--- Deliberately global: PostgreSQL schema-specific default REVOKEs do not cancel
--- privileges inherited from global defaults. This prevents future postgres-
--- created functions in every schema (including private) from inheriting PUBLIC/
--- anon/authenticated EXECUTE. Compatibility impact: future functions in public,
--- storage, and other schemas need explicit EXECUTE GRANTs for intended clients.
--- Existing function ACLs are unchanged; public RPC grants are explicit below.
+-- Deliberately global: remove PostgreSQL's built-in/global PUBLIC EXECUTE
+-- default (and any matching global grants) for future postgres-created functions
+-- in every schema. IMPORTANT: schema-specific default grants are additive and
+-- remain in effect. The live project has schema-specific anon/authenticated/
+-- service_role function defaults in public and storage; this statement does not
+-- revoke those. Audit those schemas separately before changing their defaults.
+-- The private-schema REVOKE below handles private-specific defaults. Existing
+-- function ACLs are unchanged; public RPC grants are explicit below.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private
