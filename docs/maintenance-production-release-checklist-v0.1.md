@@ -20,10 +20,20 @@ This checklist records the controlled release sequence for the maintenance backe
 - [ ] Preserve the existing `private.activity_public_leaderboard_rows()` function and its reviewed security properties.
 - [ ] Confirm `private` is NOT listed in Supabase Dashboard → Data API / API Settings → Exposed schemas. Keep it excluded.
 - [ ] Confirm client roles have no `CREATE` privilege on `private`.
-- [ ] Review the intentional global default function EXECUTE revoke. It affects future functions created by `postgres` in all schemas, including `public` and `storage`; intended API functions created later must receive explicit, least-privilege EXECUTE grants.
+- [ ] Review the global default function EXECUTE revoke. It removes the global/PUBLIC default for future functions created by `postgres` in all schemas, but schema-specific default grants are additive and remain. The live project has schema-specific function defaults for `anon`, `authenticated`, and `service_role` in `public` and `storage`; this maintenance draft does not change those. Review those defaults separately before making any broader privilege change.
 - [ ] Stop if the live project differs from the reviewed baseline or any precondition is uncertain.
 
-## 3. Convert the reviewed draft into a formal migration
+## 3. Migration baseline blockers — current read-only snapshot
+
+- [ ] Reconcile the repository migration directory with the hosted project's migration history before creating or applying another migration.
+- Snapshot checked 2026-12-21: Supabase reports four applied versions: `20261201193143`, `20261202003649`, `20261215225411`, and `20261219222100`.
+- The feature branch currently contains 12 migration files. In particular, `20261117121103_maintenance_system_initial.sql` is present in Git but is absent from the hosted migration history.
+- That existing maintenance migration uses a different implementation model (public SECURITY INVOKER RPCs operating with direct private-table grants) from the current draft (public SECURITY INVOKER wrappers calling private SECURITY DEFINER implementations). Do not apply both or assume the older file represents the current reviewed design.
+- The repository also contains two conflicting `app_releases` migration files (`202610310001_app_releases.sql` and `20261031_app_releases.sql`) with different table definitions, plus a legacy nonstandard `26.11.3_calendar_fields.sql` filename. These must be reconciled against the live schema and intended baseline.
+- The historical readiness report dated 2026-11-08 predates later migrations and must not be treated as a current migration-history snapshot.
+- [ ] Establish and document a safe baseline/repair plan, including which repository migrations are already represented by live schema state, before creating a new formal maintenance migration.
+
+## 4. Convert the reviewed draft into a formal migration
 
 - [ ] Do not rename or copy the draft into `supabase/migrations/` until its SQL and rollback/forward-repair plan are approved.
 - [ ] Create a uniquely timestamped migration only after the exact SQL content is frozen and reviewed.
@@ -33,7 +43,7 @@ This checklist records the controlled release sequence for the maintenance backe
 - [ ] Capture the migration checksum and exact commit SHA used for the test.
 - [ ] Obtain explicit production approval before applying it to the hosted database.
 
-## 4. Edge Function deployment plan
+## 5. Edge Function deployment plan
 
 Deploy only after the database migration is applied and verified. The five maintenance functions are:
 
@@ -53,7 +63,7 @@ Deploy only after the database migration is applied and verified. The five maint
 - [ ] Deploy one function at a time or in a controlled batch, recording each result and deployed version.
 - [ ] Do not expose the `private` schema through PostgREST as part of deployment.
 
-## 5. Post-deployment smoke tests
+## 6. Post-deployment smoke tests
 
 - [ ] Public status endpoint returns only public maintenance information.
 - [ ] Anonymous requests to admin list/create/update/action are rejected.
@@ -66,7 +76,7 @@ Deploy only after the database migration is applied and verified. The five maint
 - [ ] Check function logs and database logs for unexpected errors or permission denials.
 - [ ] Re-run read-only grants/ownership/RLS checks after rollout and compare with the preflight baseline.
 
-## 6. Rollback and incident handling
+## 7. Rollback and incident handling
 
 - [ ] Prefer disabling or reverting the Edge Function release if the application layer is faulty and the database remains compatible.
 - [ ] Do not blindly drop maintenance tables, schemas, or existing functions as a rollback.
