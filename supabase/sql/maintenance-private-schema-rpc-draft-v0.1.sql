@@ -119,12 +119,17 @@ $preflight$;
 CREATE SCHEMA IF NOT EXISTS private AUTHORIZATION postgres;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
 GRANT USAGE ON SCHEMA private TO anon, authenticated;
--- Future objects created by postgres in this schema must not inherit client DML
--- or callable function privileges. Keep these defaults scoped to private: a
--- global function-default revoke would also change future public/storage functions.
--- Public RPC wrappers below receive explicit per-function EXECUTE ACLs instead.
+-- Private tables: revoke future client table privileges in this schema.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private
   REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated;
+-- Deliberately global: PostgreSQL schema-specific default REVOKEs do not cancel
+-- privileges inherited from global defaults. This prevents future postgres-
+-- created functions in every schema (including private) from inheriting PUBLIC/
+-- anon/authenticated EXECUTE. Compatibility impact: future functions in public,
+-- storage, and other schemas need explicit EXECUTE GRANTs for intended clients.
+-- Existing function ACLs are unchanged; public RPC grants are explicit below.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres
+  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
 
