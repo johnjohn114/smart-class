@@ -120,11 +120,11 @@ CREATE SCHEMA IF NOT EXISTS private AUTHORIZATION postgres;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
 GRANT USAGE ON SCHEMA private TO anon, authenticated;
 -- Future objects created by postgres in this schema must not inherit client DML
--- or callable function privileges. This is scoped to the private schema only.
+-- or callable function privileges. Keep these defaults scoped to private: a
+-- global function-default revoke would also change future public/storage functions.
+-- Public RPC wrappers below receive explicit per-function EXECUTE ACLs instead.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private
   REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres
-  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
 
