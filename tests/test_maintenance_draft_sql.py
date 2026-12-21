@@ -36,8 +36,10 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
             self.sql,
             r"ALTER DEFAULT PRIVILEGES FOR ROLE postgres\s+REVOKE EXECUTE ON FUNCTIONS",
         )
-        self.assertIn("global defaults", self.sql)
-        self.assertIn("future functions in public,", self.sql)
+        self.assertIn("global/PUBLIC EXECUTE", self.sql)
+        self.assertIn("schema-specific default grants are additive", self.sql)
+        self.assertIn("schema-specific anon/authenticated/", self.sql)
+        self.assertIn("storage; this statement does not", self.sql)
 
     def test_every_private_table_has_rls(self):
         for table in TABLES:
