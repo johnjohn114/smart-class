@@ -4,7 +4,7 @@ Status: **read-only audit; no production SQL, migration repair, deployment, or s
 
 Project ref: `fsoowongtavlsrwvzbze`  
 Repository branch: `feature/maintenance-backend-hardening-20261220`  
-Audited branch SHA: `ee0b7cff61710404fb4d885cb3a1fe8718ca178f`
+Audited branch SHA before this patch: `ed252f1aec256abd8401e644a492ff667d1fccbe`
 
 ## Executive finding
 
@@ -35,10 +35,22 @@ The branch contains eight additional migration-like SQL files not present in the
 | `20261031_app_releases.sql` | Its alternative `is_latest` column, `is_app_release_admin()` helper, and alternate policy names are not present in the inspected live table/policy snapshot. | Conflicting alternative definition; not applied as a whole. Do not run. Choose one canonical historical definition and archive/remove the other from the active migration path after checking application references. |
 | `202611160001_growth_function_authorization_hardening.sql` | Current postgres default ACL catalog still has global function defaults absent and public schema function defaults granting EXECUTE to anon/authenticated/service_role. This contradicts key default-ACL effects expected by this file. | Not applied as a whole. Some individual function definitions may have been hardened separately; reconcile per function and ACL, not by assuming this file ran. |
 | `202611170001_default_privileges_and_trigger_hardening.sql` | Current public default ACLs still include broad table/sequence/function defaults; global function-default revoke is absent. | Not applied as a whole. Do not mark applied. Any later deployment must account for current live defaults and the separate storage defaults. |
-| `20261117121103_maintenance_system_initial.sql` | None of its six `private.maintenance_*` tables are present. | Not applied. This is the older SECURITY INVOKER/direct-private-table-grant architecture and conflicts with the newer maintenance RPC draft. Retire it from the active migration path; preserve only as historical reference if needed. |
+| `20261117121103_maintenance_system_initial.sql` | None of its six `private.maintenance_*` tables are present. | Not applied. This is a six-table `private` schema migration, **not** the historical four-table SQL. It defines five public `SECURITY INVOKER` RPCs that directly use private tables and does not contain the four private `SECURITY DEFINER` implementation functions in the newer draft. It is an older, incompatible six-table implementation; keep it blocked from production application until an explicit archive/retirement decision is made. |
 | `202612120001_visitor_account_disable_enable.sql` | `visitor_accounts.is_active` and policy `visitor_self_read_active` exist, but the expected check constraint `visitor_accounts_active_flags_match`, helper `is_visitor_account_active()`, and restrictive `visitor_active_account_gate` policies are absent. | Not applied atomically as written. Some related objects pre-exist from another source or earlier partial work. Treat as partial/out-of-band overlap; do not repair migration history yet. |
 | `202612130001_visitor_secdef_rpc_active_guard.sql` | Its prerequisite `is_visitor_account_active()` is absent. All nine target SECURITY DEFINER RPCs were found, and none contains the expected active-account guard. | Not applied. Depends on the visitor-account guard migration and must not be applied before its prerequisite is reconciled. |
 | `26.11.3_calendar_fields.sql` | All four event-date columns, both named check constraints, and the partial calendar index exist with definitions matching the file. | Strong evidence the SQL effects were applied outside migration tracking (or recreated equivalently). Filename/version is nonstandard relative to the timestamped files. Do not execute again; create a canonical timestamped baseline record only after full verification. |
+
+
+### Maintenance artifact identity correction
+
+The historical four-table SQL described in the earlier review (`maintenance_state`, `maintenance_events`, `maintenance_scopes`, `maintenance_audit_logs`, originally under `public`) is a separate artifact and is **not** the file `supabase/migrations/20261117121103_maintenance_system_initial.sql`.
+
+The repository migration file actually creates six `private.maintenance_*` tables. Its function inventory contains the five public `SECURITY INVOKER` RPCs plus two trigger helpers; it does not contain the newer draft's four private `SECURITY DEFINER` admin implementations. The newer draft also adds stricter preflight checks and a different privilege boundary. Therefore:
+
+- Do not describe the repository migration as the old four-table SQL.
+- Do not run either historical four-table SQL or the unrecorded six-table migration against production.
+- Do not assume the unrecorded migration is equivalent to the current draft merely because both create six tables.
+- Keep the migration file's active-path retirement/archive decision separate; this patch does not move or delete it.
 
 ## 3. Specific live-schema comparisons
 
