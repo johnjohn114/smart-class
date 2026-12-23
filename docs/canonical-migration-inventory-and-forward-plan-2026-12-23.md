@@ -2,7 +2,7 @@
 
 Status: **branch-only planning artifact. No production migration, history repair, or schema change is authorized by this document.**
 
-Baseline branch SHA reviewed: `ae2532d1ce2d5982ee7fe433614cc2430c0c1a18`  
+Baseline branch SHA reviewed before this patch: `ed252f1aec256abd8401e644a492ff667d1fccbe`  
 Supabase project ref: `fsoowongtavlsrwvzbze`
 
 Related audit: `docs/migration-baseline-reconciliation-audit-2026-12-23.md`
@@ -41,6 +41,8 @@ There are two distinct historical maintenance designs and they must not be combi
 
 - Earlier `v26.11.7_maintenance_migration_review.sql` notes describe four tables (`maintenance_state`, `maintenance_events`, `maintenance_scopes`, `maintenance_audit_logs`) and backend `service_role` table grants. That artifact also identifies required application invariants: whole-site/seven-scope consistency, overlapping schedule conflict handling, and server-side administrator revalidation.
 - The current branch's `maintenance-private-schema-rpc-draft-v0.1.sql` defines six `private.maintenance_*` tables, private SECURITY DEFINER implementations and public SECURITY INVOKER wrappers, with the private schema kept out of PostgREST exposed schemas.
+
+The distinction is important: the old four-table SQL is a separate historical artifact, not the repository file `supabase/migrations/20261117121103_maintenance_system_initial.sql`. That repository migration also creates six `private.maintenance_*` tables, but its function inventory is different: five public `SECURITY INVOKER` RPCs directly access the private tables, whereas the newer draft adds four private `SECURITY DEFINER` implementations behind public invoker wrappers. The migration file is therefore an older six-table implementation, not the four-table design and not equivalent to the current draft. It remains unrecorded and blocked; this patch does not move or delete it.
 
 These are not interchangeable schemas or permission models. The current branch draft is the candidate design under review; the older four-table SQL is historical context, not an additional migration to apply. Before formalizing the current draft, explicitly map all user-visible requirements and confirm the newer design preserves the required audit protections, least-privilege backend access, global maintenance consistency, overlap handling, and administrator revalidation.
 
