@@ -1,10 +1,11 @@
 # Supabase migration baseline reconciliation audit — 2026-12-23
 
-Status: **read-only audit; no production SQL, migration repair, deployment, or schema changes performed.**
+Status: **read-only production audit plus branch-only archival correction; no production SQL, migration repair, deployment, or schema changes performed.**
 
 Project ref: `fsoowongtavlsrwvzbze`  
 Repository branch: `feature/maintenance-backend-hardening-20261220`  
-Audited branch SHA before this patch: `ed252f1aec256abd8401e644a492ff667d1fccbe`
+Audited baseline SHA: `ed252f1aec256abd8401e644a492ff667d1fccbe`  
+Branch-only archival correction: `ba0645fc6dac37257be5a880b662ccec69e06a36`
 
 ## Executive finding
 
@@ -27,7 +28,7 @@ These four records correspond to files present in the audited branch.
 
 ## 2. Repository files absent from hosted history
 
-The branch contains eight additional migration-like SQL files not present in the hosted migration history:
+The pre-archive inventory contained eight additional migration-like SQL files not present in hosted history; the superseded maintenance migration has since been moved out of the active migration directory, so the current active-path count must be re-enumerated before any future migration operation.
 
 | File | Live evidence | Baseline classification |
 | --- | --- | --- |
@@ -35,7 +36,7 @@ The branch contains eight additional migration-like SQL files not present in the
 | `20261031_app_releases.sql` | Its alternative `is_latest` column, `is_app_release_admin()` helper, and alternate policy names are not present in the inspected live table/policy snapshot. | Conflicting alternative definition; not applied as a whole. Do not run. Choose one canonical historical definition and archive/remove the other from the active migration path after checking application references. |
 | `202611160001_growth_function_authorization_hardening.sql` | Current postgres default ACL catalog still has global function defaults absent and public schema function defaults granting EXECUTE to anon/authenticated/service_role. This contradicts key default-ACL effects expected by this file. | Not applied as a whole. Some individual function definitions may have been hardened separately; reconcile per function and ACL, not by assuming this file ran. |
 | `202611170001_default_privileges_and_trigger_hardening.sql` | Current public default ACLs still include broad table/sequence/function defaults; global function-default revoke is absent. | Not applied as a whole. Do not mark applied. Any later deployment must account for current live defaults and the separate storage defaults. |
-| `20261117121103_maintenance_system_initial.sql` | None of its six `private.maintenance_*` tables are present. | Not applied. This is a six-table `private` schema migration, **not** the historical four-table SQL. It defines five public `SECURITY INVOKER` RPCs that directly use private tables and does not contain the four private `SECURITY DEFINER` implementation functions in the newer draft. It is an older, incompatible six-table implementation; keep it blocked from production application until an explicit archive/retirement decision is made. |
+| `20261117121103_maintenance_system_initial.sql` | None of its six `private.maintenance_*` tables are present. | Not applied. This is a six-table `private` schema migration, **not** the historical four-table SQL. It defines five public `SECURITY INVOKER` RPCs that directly use private tables and does not contain the four private `SECURITY DEFINER` implementation functions in the newer draft. It is an older, incompatible six-table implementation; archived at `supabase/archive/migrations/20261117121103_maintenance_system_initial.sql` and removed from the active `supabase/migrations/` path. It remains unrecorded and must not be applied to production. |
 | `202612120001_visitor_account_disable_enable.sql` | `visitor_accounts.is_active` and policy `visitor_self_read_active` exist, but the expected check constraint `visitor_accounts_active_flags_match`, helper `is_visitor_account_active()`, and restrictive `visitor_active_account_gate` policies are absent. | Not applied atomically as written. Some related objects pre-exist from another source or earlier partial work. Treat as partial/out-of-band overlap; do not repair migration history yet. |
 | `202612130001_visitor_secdef_rpc_active_guard.sql` | Its prerequisite `is_visitor_account_active()` is absent. All nine target SECURITY DEFINER RPCs were found, and none contains the expected active-account guard. | Not applied. Depends on the visitor-account guard migration and must not be applied before its prerequisite is reconciled. |
 | `26.11.3_calendar_fields.sql` | All four event-date columns, both named check constraints, and the partial calendar index exist with definitions matching the file. | Strong evidence the SQL effects were applied outside migration tracking (or recreated equivalently). Filename/version is nonstandard relative to the timestamped files. Do not execute again; create a canonical timestamped baseline record only after full verification. |
