@@ -171,7 +171,7 @@ CREATE TABLE private.maintenance_events (
 
 CREATE TABLE private.maintenance_event_private_notes (
   event_id uuid PRIMARY KEY REFERENCES private.maintenance_events(id) ON DELETE RESTRICT,
-  internal_note text CHECK (internal_note IS NULL OR pg_catalog.char_length(internal_note) <= 4000),
+  internal_note text CHECK (internal_note IS NULL OR pg_catalog.char_length(internal_note) <= 5000),
   updated_at timestamptz NOT NULL DEFAULT pg_catalog.now()
 );
 
@@ -607,7 +607,7 @@ BEGIN
   v_key := (p_request->>'idempotency_key')::uuid;
   IF v_key IS NULL OR v_title IS NULL OR v_title='' OR pg_catalog.char_length(v_title)>200
      OR v_message IS NULL OR v_message='' OR pg_catalog.char_length(v_message)>4000
-     OR (v_note IS NOT NULL AND pg_catalog.char_length(v_note)>4000)
+     OR (v_note IS NOT NULL AND pg_catalog.char_length(v_note)>5000)
      OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>200
      OR v_start IS NULL OR v_end IS NULL OR v_start>=v_end
      OR v_status IS NULL OR v_status NOT IN ('draft','scheduled') THEN
@@ -837,7 +837,7 @@ BEGIN
    WHERE s.code=ANY(v_codes) AND s.enabled;
   IF v_title IS NULL OR v_title='' OR pg_catalog.char_length(v_title)>200
      OR v_message IS NULL OR v_message='' OR pg_catalog.char_length(v_message)>4000
-     OR (v_note IS NOT NULL AND pg_catalog.char_length(v_note)>4000)
+     OR (v_note IS NOT NULL AND pg_catalog.char_length(v_note)>5000)
      OR v_start>=v_end OR v_code_count<>pg_catalog.cardinality(v_codes)
      OR (v_global AND pg_catalog.cardinality(v_codes)<>0)
      OR (NOT v_global AND pg_catalog.cardinality(v_codes)=0) THEN
