@@ -63,7 +63,7 @@
 
 - 採用 Edge Function + 使用者 JWT + public `SECURITY INVOKER` RPC wrapper + private schema `SECURITY DEFINER` internal implementation + RLS。
 - private schema 不加入 Data API Exposed schemas。
-- 五個 public RPC wrapper 均使用 `SECURITY INVOKER`、固定 `search_path = ''`，只負責呼叫對應的 private implementation；所有 schema/table/function 名稱完整限定。
+- 五個 public RPC 均使用 `SECURITY INVOKER`、固定 `search_path = ''`，所有 schema/table/function 名稱完整限定。其中 `maintenance_status_public` 直接在函式內執行唯讀查詢；另外四個管理 RPC wrapper 只負責呼叫各自的 private internal implementation。
 - 四個管理用 private internal function 使用 `SECURITY DEFINER`、固定 `search_path = ''`，由可信任的 `postgres` owner 執行，集中處理資料表操作、交易內稽核寫入與授權檢查。每個管理 internal function 都必須在任何資料操作前檢查 `auth.uid() IS NOT NULL AND public.is_admin()`；不得把 wrapper 可執行等同管理授權。
 - 新 RPC 先撤銷 `PUBLIC` EXECUTE，再明確授權。
 - 管理 public wrapper 僅授予 `authenticated`；公開 status wrapper 明確授予 `anon`、`authenticated` EXECUTE。`maintenance_status_public` 維持 invoker 實作，依第 9.1 節授予其讀取公開狀態所需的最小權限與嚴格 RLS。
