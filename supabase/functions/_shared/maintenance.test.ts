@@ -48,7 +48,7 @@ Deno.test("create accepts title/message/internal_note/reason at exact limits", a
   await parseCreateRequest(request(createPayload({
     title: "甲".repeat(200),
     message: "乙".repeat(4000),
-    internal_note: "丙".repeat(4000),
+    internal_note: "丙".repeat(5000),
     reason: "丁".repeat(200),
   })));
 });
@@ -63,8 +63,8 @@ Deno.test("create rejects each field one Unicode code point over its limit", asy
     "message 4001",
   );
   await assertRejects(
-    parseCreateRequest(request(createPayload({ internal_note: "丙".repeat(4001) }))),
-    "internal_note 4001",
+    parseCreateRequest(request(createPayload({ internal_note: "丙".repeat(5001) }))),
+    "internal_note 5001",
   );
   await assertRejects(
     parseCreateRequest(request(createPayload({ reason: "丁".repeat(201) }))),
@@ -76,7 +76,7 @@ Deno.test("emoji count as one Unicode code point, matching PostgreSQL char_lengt
   await parseCreateRequest(request(createPayload({
     title: "😀".repeat(200),
     message: "😀".repeat(4000),
-    internal_note: "😀".repeat(4000),
+    internal_note: "😀".repeat(5000),
     reason: "😀".repeat(200),
   })));
   await assertRejects(
@@ -93,7 +93,7 @@ Deno.test("update applies all field limits", async () => {
     reason: "丁".repeat(200),
     title: "甲".repeat(200),
     message: "乙".repeat(4000),
-    internal_note: "丙".repeat(4000),
+    internal_note: "丙".repeat(5000),
   };
   await parseUpdateRequest(request(valid));
   await assertRejects(
@@ -109,8 +109,8 @@ Deno.test("update applies all field limits", async () => {
     "update reason 201",
   );
   await assertRejects(
-    parseUpdateRequest(request({ ...valid, internal_note: "丙".repeat(4001) })),
-    "update internal_note 4001",
+    parseUpdateRequest(request({ ...valid, internal_note: "丙".repeat(5001) })),
+    "update internal_note 5001",
   );
 });
 
