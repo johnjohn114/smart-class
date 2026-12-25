@@ -18,7 +18,7 @@ class MaintenanceFeatureGateTests(unittest.TestCase):
         config = (ROOT / "config.js").read_text(encoding="utf-8")
         app = (ROOT / "app.js").read_text(encoding="utf-8")
         self.assertNotIn("DEMO_VISITOR_PASSWORD", config)
-        self.assertIn("password=$('visitorPassword').value", app)
+        self.assertIn("const email=$('visitorEmail').value.trim(),password=$('visitorPassword').value;", app)
         self.assertIn("body:JSON.stringify({email,password})", app)
 
     def test_admin_mutations_stay_disabled_until_backend_list_succeeds(self):
