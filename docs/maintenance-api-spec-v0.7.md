@@ -61,12 +61,13 @@
 
 ### 3.2 RPC / schema
 
-- 採用 Edge Function + 使用者 JWT + public SECURITY INVOKER RPC + private schema tables + RLS。
+- 採用 Edge Function + 使用者 JWT + public `SECURITY INVOKER` RPC wrapper + private schema `SECURITY DEFINER` internal implementation + RLS。
 - private schema 不加入 Data API Exposed schemas。
-- RPC 使用 `SECURITY INVOKER`、固定 `search_path = ''`，所有 schema/table/function 名稱完整限定。
+- 五個 public RPC wrapper 均使用 `SECURITY INVOKER`、固定 `search_path = ''`，只負責呼叫對應的 private implementation；所有 schema/table/function 名稱完整限定。
+- 四個管理用 private internal function 使用 `SECURITY DEFINER`、固定 `search_path = ''`，由可信任的 `postgres` owner 執行，集中處理資料表操作、交易內稽核寫入與授權檢查。每個管理 internal function 都必須在任何資料操作前檢查 `auth.uid() IS NOT NULL AND public.is_admin()`；不得把 wrapper 可執行等同管理授權。
 - 新 RPC 先撤銷 `PUBLIC` EXECUTE，再明確授權。
-- 管理 RPC 僅授予 `authenticated`；公開 status RPC 採 SECURITY INVOKER，明確授予 `anon`、`authenticated` EXECUTE，並依第 9.1 節授予 anon 最小 private schema USAGE/SELECT 與嚴格 RLS。
-- SECURITY INVOKER 執行 private table 操作時，authenticated 必須取得實際所需的最小 schema/table privileges，並由 RLS 限制。不得宣稱完全沒有 table grants 卻仍期待 invoker RPC 操作資料表。
+- 管理 public wrapper 僅授予 `authenticated`；公開 status wrapper 明確授予 `anon`、`authenticated` EXECUTE。`maintenance_status_public` 維持 invoker 實作，依第 9.1 節授予其讀取公開狀態所需的最小權限與嚴格 RLS。
+- `SECURITY DEFINER` internal function 會以函式 owner 權限執行，因而可能繞過一般 RLS；安全邊界必須由 private schema 不暴露、函式 EXECUTE ACL、固定空 `search_path`、可信任 owner，以及函式內部的 `auth.uid()`/`public.is_admin()` 檢查共同建立。不得宣稱 RLS 單獨保護了這些 definer 操作。
 - 不使用 service_role bypass RLS，不新增 DB URL 或資料庫密碼 secret。
 - private tables 全部啟用 RLS。RLS policy 必須限制 admin；必要時同時檢查 `auth.uid() IS NOT NULL`。
 - 前端只呼叫 Edge Functions；不直接操作維護資料表。
@@ -271,7 +272,7 @@ Request：
 
 ### 9.1 匿名 status 與 private schema / SECURITY INVOKER 權限決議
 
-**採用方案 A：status RPC 維持 SECURITY INVOKER，不採用 public SECURITY DEFINER。**
+**公開 status RPC 採用 SECURITY INVOKER；管理 RPC 使用 invoker wrapper 呼叫 private SECURITY DEFINER internal function。**
 
 理由：避免在 exposed `public` schema 增加以高權限 owner 執行的公開函式，降低繞過 RLS 的風險。
 
@@ -283,18 +284,18 @@ Request：
 - private schema 不加入 Data API Exposed schemas。這只阻止 PostgREST 將 private tables 作為一般 REST endpoints 暴露，不會取代 PostgreSQL grants/RLS。
 - 若未來發現這組 grants/RLS 無法安全滿足公開讀取需求，停止實作並重新審查；不得自行改為 SECURITY DEFINER。
 
-此方案仍屬設計決議，尚未經 anon JWT / PostgREST / RLS 實際測試，不能宣稱已驗證。管理寫入 RPC 維持 SECURITY INVOKER。
+此公開 status 權限方案仍須以 anon JWT / PostgREST / RLS 測試後才能核准 migration。管理寫入 RPC 的 public wrapper 維持 SECURITY INVOKER；其 private internal function 使用 SECURITY DEFINER，因此不得將整條管理寫入路徑描述為 invoker-only。
 
 ### 9.2 Audit log 寫入邊界決議
 
-第一版維持 SECURITY INVOKER，不新增 SECURITY DEFINER audit writer。
+管理 public RPC wrapper 維持 SECURITY INVOKER；稽核寫入由對應的 private `SECURITY DEFINER` internal function 在同一資料庫交易內完成，不另外建立公開 audit writer。
 
-- audit 寫入所需 INSERT 與 RPC 內讀取/關聯所需的其他最小權限，只授予 `authenticated`，並由 RLS policy 限制為 `auth.uid() IS NOT NULL AND public.is_admin()`。
+- private internal function 以 `postgres` owner 執行，必須固定 `search_path = ''`，所有物件名稱完整限定，並在資料操作前檢查 `auth.uid() IS NOT NULL AND public.is_admin()`。
 - actor 一律取自 `auth.uid()`；不可接受 client 傳入 actor/user ID。
-- audit table 不授予 anon 任何權限；不授予 UPDATE/DELETE 給 authenticated。
-- private schema 不加入 Data API Exposed schemas；前端只呼叫受控 RPC。
-- 重要限制：PostgreSQL grants/RLS 不會辨識 SQL 是由 RPC 內部或其他資料庫路徑發出。因此此設計不能宣稱在資料庫權限層絕對禁止 authenticated 直接 INSERT；安全邊界依賴 private schema 不暴露、RLS、RPC 授權與應用程式入口限制。
-- 若產品要求更強的資料庫層防竄改，需另行提出方案、審查 SECURITY DEFINER 的 owner/ACL/search_path/RLS 影響，並在隔離環境測試後才可採用。
+- audit table 不授予 anon 任何權限；不授予 authenticated 直接 INSERT/UPDATE/DELETE 權限。audit 寫入僅由通過上述授權檢查的 private internal function 執行。
+- private schema 不加入 Data API Exposed schemas；前端只呼叫受控 public wrapper。
+- 重要限制：`SECURITY DEFINER` 以函式 owner 權限執行，通常可繞過 RLS；因此 RLS 不是這些內部寫入的唯一安全邊界。必須同時維持 private schema 隔離、internal function EXECUTE ACL 最小化、可信任 owner、固定空 `search_path` 與函式內的 admin 身分檢查。
+- 若修改 owner、EXECUTE ACL、`search_path` 或授權檢查，必須重新審查 definer 權限邊界並在隔離環境測試。
 
 ### 9.3 已由現有 UI、Edge Function 與 SQL 對齊的欄位限制
 
@@ -305,7 +306,7 @@ Request：
 | `title` | 200 字元 | 管理介面 maxlength、Edge Function parser、SQL CHECK/validation |
 | `message` | 4,000 字元 | 管理介面 maxlength、Edge Function parser、SQL CHECK/validation |
 | `internal_note` | 5,000 字元 | 管理介面 maxlength、Edge Function parser、SQL CHECK/validation |
-| `reason` | 500 字元 | 管理介面 maxlength、Edge Function parser、SQL validation |
+| `reason` | 200 字元 | 管理介面 maxlength、Edge Function parser、SQL validation |
 
 七個 scope code 也已逐一比對管理介面 checkbox、Edge Function `SCOPE_CODES`、SQL CHECK/seed，三處一致：`site_core`、`announcements_info`、`events_competitions`、`video_content`、`membership_growth`、`store_support`、`downloads_app`。這是程式碼一致性核對，不代表已在正式資料庫建立 seed。
 
