@@ -1,6 +1,8 @@
 -- Disposable PostgreSQL fixture for app_releases ACL and RLS tests.
 \set ON_ERROR_STOP on
 
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 DO $roles$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'anon') THEN
