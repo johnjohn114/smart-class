@@ -38,9 +38,9 @@ on:
       - "docs/maintenance-production-release-checklist-v0.1.md"
       - "docs/migration-baseline-reconciliation-audit-2026-12-23.md"
       - "supabase/migrations/**"
+      - "supabase/archive/migrations/**"
       - "supabase/tests/sql/growth-function-authorization.test.sql"
       - "supabase/migrations/202611160001_growth_function_authorization_hardening.sql"
-      - "supabase/migrations/20261117121103_maintenance_system_initial.sql"
       - "supabase/migrations/202612120001_visitor_account_disable_enable.sql"
       - ".github/workflows/maintenance-edge-functions.yml"
   pull_request:
