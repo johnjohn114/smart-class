@@ -89,8 +89,9 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
             self.sql,
         )
 
-    def test_private_notes_are_separated_and_limited_to_4000(self):
-        self.assertIn("char_length(internal_note) <= 4000", self.sql)
+    def test_private_notes_are_separated_and_limited_to_5000(self):
+        self.assertIn("char_length(internal_note) <= 5000", self.sql)
+        self.assertEqual(self.sql.count("char_length(v_note)>5000"), 2)
         self.assertNotRegex(
             self.sql,
             r"CREATE TABLE private\.maintenance_events\s*\([^;]*\binternal_note\b",
