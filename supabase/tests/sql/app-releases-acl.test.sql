@@ -29,7 +29,7 @@ BEGIN
       END LOOP;
     END IF;
 
-    FOREACH privilege_name IN ARRAY ARRAY['TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+    FOREACH privilege_name IN ARRAY ARRAY['TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'] LOOP
       allowed := has_table_privilege(role_name, 'public.app_releases', privilege_name);
       IF allowed THEN
         RAISE EXCEPTION 'FAIL: % unexpectedly retains % on app_releases', role_name, privilege_name;
@@ -46,7 +46,7 @@ BEGIN
      WHERE c.oid = 'public.app_releases'::regclass
        AND a.grantee = 0
        AND a.privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE',
-                                'TRUNCATE', 'REFERENCES', 'TRIGGER')
+                                'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN')
   ) THEN
     RAISE EXCEPTION 'FAIL: PUBLIC unexpectedly retains a table privilege on app_releases';
   END IF;
