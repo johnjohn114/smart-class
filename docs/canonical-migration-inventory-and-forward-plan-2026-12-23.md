@@ -103,3 +103,16 @@ Stop for review if:
 ## 7. Release boundary
 
 This inventory is not a migration script. It does not authorize `supabase db push`, SQL Editor execution, `migration repair`, Production settings changes, Edge Function deployment, GitHub Pages deployment or PR merge. Each Production action requires separate explicit approval after its exact plan and validation results are reviewed.
+
+
+## 8. Supplemental evidence from the 2026-12-25 read-only catalog pass
+
+The hosted history was queried again and still contains only the four recorded versions listed in section 1. The active migration directory remains 12 files with 8 unrecorded.
+
+- App Releases: live table columns, constraints, indexes and five RLS policies strongly match the first variant, but anon and authenticated retain all seven table privileges plus independent column grants. The new ACL migration is not reflected in Production. service_role remains intentionally unchanged.
+- Growth authorization: two admin reward functions show empty search_path hardening, while refresh_growth_level, complete_growth_task, award_growth_points, check_growth_achievements and check_activity_badges retain search_path=public; _refresh_growth_level_internal is absent. Global postgres default ACL row is absent, while schema-specific public/storage grants remain. This is partial state, not a complete migration.
+- Default privileges: public and storage schema-specific defaults still grant table, sequence and function privileges to anon, authenticated and service_role. Expected public opt-in defaults and global PUBLIC EXECUTE revoke are not evidenced.
+- Visitor accounts: 4 rows currently have 0 active/is_active mismatches, but the matching CHECK constraint, helper function and restrictive gate policies are absent. The separate visitor self-read policy is present and recorded in hosted history.
+- Visitor SECURITY DEFINER guards: all nine target RPCs exist, but 0/9 definitions contain the active-account helper guard; the prerequisite helper is absent. Do not replay the historical dynamic text-injection migration. Plan complete function replacements and tests instead.
+
+These observations strengthen the classification in section 2: two files are recorded; two are strong schema-equivalence candidates requiring provenance/full-effects evidence; several are partial or absent and require forward-only replacement; one is a conflicting alternative; and the new App Releases ACL migration is a forward-only security candidate not yet applied. No production writes or history repair occurred.
