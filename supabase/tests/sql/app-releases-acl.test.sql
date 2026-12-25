@@ -8,12 +8,26 @@ DECLARE
   allowed boolean;
 BEGIN
   FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated'] LOOP
-    FOREACH privilege_name IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE'] LOOP
-      allowed := has_table_privilege(role_name, 'public.app_releases', privilege_name);
-      IF NOT allowed THEN
-        RAISE EXCEPTION 'FAIL: % should retain % on app_releases', role_name, privilege_name;
-      END IF;
-    END LOOP;
+    allowed := has_table_privilege(role_name, 'public.app_releases', 'SELECT');
+    IF NOT allowed THEN
+      RAISE EXCEPTION 'FAIL: % should retain SELECT on app_releases', role_name;
+    END IF;
+
+    IF role_name = 'authenticated' THEN
+      FOREACH privilege_name IN ARRAY ARRAY['INSERT', 'UPDATE', 'DELETE'] LOOP
+        allowed := has_table_privilege(role_name, 'public.app_releases', privilege_name);
+        IF NOT allowed THEN
+          RAISE EXCEPTION 'FAIL: authenticated should retain % on app_releases', privilege_name;
+        END IF;
+      END LOOP;
+    ELSE
+      FOREACH privilege_name IN ARRAY ARRAY['INSERT', 'UPDATE', 'DELETE'] LOOP
+        allowed := has_table_privilege(role_name, 'public.app_releases', privilege_name);
+        IF allowed THEN
+          RAISE EXCEPTION 'FAIL: anon unexpectedly retains % on app_releases', privilege_name;
+        END IF;
+      END LOOP;
+    END IF;
 
     FOREACH privilege_name IN ARRAY ARRAY['TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
       allowed := has_table_privilege(role_name, 'public.app_releases', privilege_name);
@@ -23,11 +37,19 @@ BEGIN
     END LOOP;
   END LOOP;
 
-  FOREACH privilege_name IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
-    IF has_table_privilege('public', 'public.app_releases', privilege_name) THEN
-      RAISE EXCEPTION 'FAIL: PUBLIC unexpectedly retains % on app_releases', privilege_name;
-    END IF;
-  END LOOP;
+  IF EXISTS (
+    SELECT 1
+      FROM pg_catalog.pg_class AS c
+      CROSS JOIN LATERAL aclexplode(
+        COALESCE(c.relacl, acldefault('r', c.relowner))
+      ) AS a
+     WHERE c.oid = 'public.app_releases'::regclass
+       AND a.grantee = 0
+       AND a.privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE',
+                                'TRUNCATE', 'REFERENCES', 'TRIGGER')
+  ) THEN
+    RAISE EXCEPTION 'FAIL: PUBLIC unexpectedly retains a table privilege on app_releases';
+  END IF;
 END
 $acl$;
 
@@ -41,10 +63,6 @@ BEGIN
   SELECT count(*) INTO visible_count FROM public.app_releases;
   IF visible_count <> 1 THEN
     RAISE EXCEPTION 'FAIL: anon should see exactly one published release, saw %', visible_count;
-  END IF;
-  IF has_table_privilege(current_user, 'public.app_releases', 'INSERT')
-     IS DISTINCT FROM true THEN
-    RAISE EXCEPTION 'FAIL: anon should retain table INSERT privilege for explicit RLS-denial testing';
   END IF;
   BEGIN
     INSERT INTO public.app_releases (version_code, version_name, apk_url)
