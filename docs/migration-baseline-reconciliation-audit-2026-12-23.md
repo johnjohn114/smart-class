@@ -104,3 +104,50 @@ The current maintenance SQL remains a draft. The `private` schema exists but con
 - PR #74 was not merged.
 
 **Release decision: blocked pending reconciliation and compatibility review.** This document is an audit record, not a migration script or production authorization.
+
+
+## 7. Supplemental read-only verification — 2026-12-25
+
+A fresh read-only pass re-queried hosted migration history and live PostgreSQL catalogs after the PR #74 ACL-test strengthening. Hosted history still contains exactly the four versions listed above; the active migration directory still contains 12 files, including the same 8 unrecorded files.
+
+### App Releases: exact live ACL state
+
+The live table still has the expected nine columns, primary key, positive version_code check, unique version_code, created_by → auth.users(id) foreign key, and five named RLS policies matching the first migration variant.
+
+However, both anon and authenticated currently have all seven table privileges on public.app_releases: SELECT, INSERT, UPDATE, DELETE, REFERENCES, TRIGGER, and TRUNCATE. Independent column-level grants are also present for both roles across all nine columns. This confirms that the forward-only ACL migration is not yet reflected in Production. service_role remains broad and intentionally outside this migration's scope.
+
+### Growth authorization migration: partial effects only
+
+The migration defines eight public functions. The fresh catalog comparison found:
+- admin_delete_growth_reward(uuid) and admin_upsert_growth_reward(...) have the expected SECURITY DEFINER and empty search_path configuration.
+- refresh_growth_level(uuid), complete_growth_task(text), award_growth_points(...), check_growth_achievements(uuid), and check_activity_badges(uuid) still have their older search_path=public definitions.
+- _refresh_growth_level_internal(uuid) is absent.
+
+This is a mixed/partial state, not proof that the complete migration ran. The global default-ACL catalog has no custom row for postgres; the expected global PUBLIC EXECUTE revoke is therefore not evidenced. Public and storage schema-specific default grants to API roles remain. Do not replay this migration as a whole; design a function-by-function forward-only plan after dependency and caller review.
+
+### Default privileges and trigger hardening: expected defaults absent
+
+The current postgres schema-specific defaults in both public and storage still grant table, sequence, and function privileges to anon, authenticated, and service_role. The expected public-schema opt-in defaults from the November migration are not present, and the global PUBLIC function-default revoke is not present. The migration is not evidenced as applied. Review trigger-function definitions and all dependent behavior separately before any replacement.
+
+### Visitor-account disable/enable: current consistency is not migration completion
+
+The current read-only count remains 4 visitor-account rows with 0 mismatches between active and is_active. The expected visitor_accounts_active_flags_match constraint is absent; is_visitor_account_active() is absent; and no visitor_active_account_gate restrictive policies are present. The visitor_self_read_active policy does exist and corresponds to the separately recorded 20261215225411 migration. Do not replay the original data-updating migration.
+
+### Visitor SECURITY DEFINER RPC guard: prerequisite and guards absent
+
+All nine target RPCs exist, but 0/9 definitions contain is_visitor_account_active(). Since the prerequisite helper is absent, the dependent migration remains blocked. Its dynamic source-text injection approach should not be replayed; use reviewed complete function replacements in a forward-only migration after isolated tests.
+
+### Reconciliation classification
+
+| Unrecorded file | Current classification | Safe next disposition |
+| --- | --- | --- |
+| 202610310001_app_releases.sql | Schema/policies strongly equivalent; ACL drift remains | Do not replay; finish full dependency and historical-origin evidence before any history decision |
+| 20261031_app_releases.sql | Conflicting unused-looking variant | Search all app references, then archive from active migration path if confirmed unused |
+| 202611160001_growth_function_authorization_hardening.sql | Partial function hardening; default ACL effects absent | Do not mark applied; prepare function-by-function forward-only fixes |
+| 202611170001_default_privileges_and_trigger_hardening.sql | Expected defaults absent; trigger behavior needs separate review | Do not mark applied; design least-privilege scoped replacements |
+| 202612120001_visitor_account_disable_enable.sql | Partial object overlap; flags currently consistent | Do not replay; design additive completion migration |
+| 202612130001_visitor_secdef_rpc_active_guard.sql | Helper absent and 0/9 guards present | Block; create helper and reviewed function replacements as a tested sequence |
+| 20261225120000_app_releases_acl_hardening.sql | Forward-only security fix not applied; live excessive grants confirmed | Keep as candidate; CI is not Production application evidence |
+| 26.11.3_calendar_fields.sql | Columns/checks/index match | Do not replay; finish grant/dependency provenance before history disposition |
+
+No SQL writes, migration-history changes, settings changes, deployments, or merges were performed during this supplemental audit.
