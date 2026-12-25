@@ -2,7 +2,8 @@
 
 Status: **branch-only planning artifact. No production migration, history repair, or schema change is authorized by this document.**
 
-Baseline branch SHA reviewed before this patch: `ed252f1aec256abd8401e644a492ff667d1fccbe`  
+Baseline branch SHA reviewed: `ed252f1aec256abd8401e644a492ff667d1fccbe`  
+Legacy migration archived outside active path in commit `ba0645fc6dac37257be5a880b662ccec69e06a36`  
 Supabase project ref: `fsoowongtavlsrwvzbze`
 
 Related audit: `docs/migration-baseline-reconciliation-audit-2026-12-23.md`
