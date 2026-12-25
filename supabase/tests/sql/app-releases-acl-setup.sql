@@ -40,23 +40,6 @@ CREATE TABLE public.profiles (
   role text NOT NULL CHECK (role IN ('admin', 'visitor'))
 );
 
-CREATE OR REPLACE FUNCTION public.is_admin()
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-  SELECT EXISTS (
-    SELECT 1
-      FROM public.profiles AS p
-     WHERE p.id = auth.uid()
-       AND p.role = 'admin'
-  )
-$$;
-REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
-
 CREATE TABLE public.app_releases (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   version_code integer NOT NULL UNIQUE CHECK (version_code > 0),
@@ -77,20 +60,31 @@ CREATE POLICY "Public can read published app releases"
 
 CREATE POLICY "Admins can read all app releases"
   ON public.app_releases FOR SELECT TO authenticated
-  USING (public.is_admin());
+  USING (
+    EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin')
+  );
 
 CREATE POLICY "Admins can insert app releases"
   ON public.app_releases FOR INSERT TO authenticated
-  WITH CHECK (public.is_admin() AND (created_by IS NULL OR created_by = auth.uid()));
+  WITH CHECK (
+    EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin')
+    AND (created_by IS NULL OR created_by = auth.uid())
+  );
 
 CREATE POLICY "Admins can update app releases"
   ON public.app_releases FOR UPDATE TO authenticated
-  USING (public.is_admin())
-  WITH CHECK (public.is_admin());
+  USING (
+    EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin')
+  )
+  WITH CHECK (
+    EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin')
+  );
 
 CREATE POLICY "Admins can delete app releases"
   ON public.app_releases FOR DELETE TO authenticated
-  USING (public.is_admin());
+  USING (
+    EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role = 'admin')
+  );
 
 -- Reproduce the excessive client ACL observed in the read-only production audit.
 GRANT ALL PRIVILEGES ON TABLE public.app_releases TO anon, authenticated;
