@@ -1,99 +1,106 @@
-# Supabase migration baseline reconciliation audit — 2026-12-23
+# Supabase migration baseline reconciliation audit — 2026-12-25
 
-Status: **read-only production audit plus branch-only archival correction; no production SQL, migration repair, deployment, or schema changes performed.**
+Status: **read-only production evidence plus branch-only documentation update. No production SQL, migration repair, deployment, schema change, or merge was performed.**
 
-Project ref: `fsoowongtavlsrwvzbze`  
-Repository branch: `feature/maintenance-backend-hardening-20261220`  
-Audited baseline SHA: `ed252f1aec256abd8401e644a492ff667d1fccbe`  
-Branch-only archival correction: `ba0645fc6dac37257be5a880b662ccec69e06a36`
+- Supabase project ref: `fsoowongtavlsrwvzbze`
+- Repository branch: `feature/maintenance-backend-hardening-20261220`
+- PR: [#74](https://github.com/johnjohn114/smart-class/pull/74)
+- Branch head reviewed before this documentation update: `cc5cd8e7c9ea08aa51870e0595f6dafa604ae43a`
+- Audit snapshot date: 2026-12-25
 
 ## Executive finding
 
-The repository migration directory and hosted Supabase migration history are **not reconciled**. The hosted project reports four applied migrations, while the branch contains twelve SQL files. Several files absent from the migration history have effects visible in the live schema, indicating SQL-editor/manual application or equivalent out-of-band changes. Other unrecorded migrations are demonstrably not applied or are only partially represented.
+The active repository migration directory contains **12 SQL files**. The hosted Supabase migration history contains **4 recorded versions**. Therefore **8 active migration files are not recorded in hosted history**.
 
-**Do not run `supabase db push`, apply an old migration batch, or use `migration repair` until each mismatch below has an approved disposition.**
+The old maintenance migration `20261117121103_maintenance_system_initial.sql` is already archived outside the active migration directory and is **not** included in the 12-file count.
+
+**Do not run `supabase db push`, apply the active migration directory as a batch, or use `migration repair` until every unrecorded file has an evidence-backed disposition.** A matching object or partial overlap is not proof that a complete migration ran.
 
 ## 1. Hosted migration history
 
-Read-only Supabase migration listing returned exactly these four applied versions:
+The latest read-only hosted-history audit returned these four applied versions:
 
-| Version | Name | Repository file |
+| Version | Name | Repository file | Status |
+| --- | --- | --- | --- |
+| `20261201193143` | `fix_profile_growth_protection` | `20261201193143_fix_profile_growth_protection.sql` | Recorded |
+| `20261202003649` | `growth_reward_admin_null_guard` | `20261202003649_growth_reward_admin_null_guard.sql` | Recorded |
+| `20261215225411` | `visitor_account_self_read_policy` | `20261215225411_visitor_account_self_read_policy.sql` | Recorded |
+| `20261219222100` | `activity_leaderboard_privacy_hardening` | `20261219222100_activity_leaderboard_privacy_hardening.sql` | Recorded |
+
+These four versions are the only entries confirmed in hosted migration history by that audit.
+
+## 2. Active repository inventory: 12 files
+
+| Active migration file | Hosted history | Live evidence / disposition |
 | --- | --- | --- |
-| `20261201193143` | `fix_profile_growth_protection` | `20261201193143_fix_profile_growth_protection.sql` |
-| `20261202003649` | `growth_reward_admin_null_guard` | `20261202003649_growth_reward_admin_null_guard.sql` |
-| `20261215225411` | `visitor_account_self_read_policy` | `20261215225411_visitor_account_self_read_policy.sql` |
-| `20261219222100` | `activity_leaderboard_privacy_hardening` | `20261219222100_activity_leaderboard_privacy_hardening.sql` |
+| `202610310001_app_releases.sql` | Not recorded | Live `public.app_releases` columns, constraints and named policies strongly match this variant. Treat as an out-of-band/equivalent-application candidate. Complete grants, indexes and full-definition comparison before any history reconciliation. Do not replay. |
+| `20261031_app_releases.sql` | Not recorded | Conflicting alternative design: expected `is_latest`, `is_app_release_admin()` and alternate policies were not found in the inspected live snapshot. Do not apply. Keep out of production execution pending application-reference review and archival disposition. |
+| `202611160001_growth_function_authorization_hardening.sql` | Not recorded | Expected complete default-ACL effects are absent; selected functions may have been hardened separately. Reconcile function-by-function; do not mark this file applied. |
+| `202611170001_default_privileges_and_trigger_hardening.sql` | Not recorded | Expected global default-function ACL effects are absent, while schema-specific defaults remain. Do not mark applied. Review public and storage separately before designing any forward change. |
+| `20261201193143_fix_profile_growth_protection.sql` | Recorded | Hosted history contains this version. |
+| `20261202003649_growth_reward_admin_null_guard.sql` | Recorded | Hosted history contains this version. |
+| `202612120001_visitor_account_disable_enable.sql` | Not recorded | Partial overlap only: `is_active` and `visitor_self_read_active` exist, but the expected consistency check, helper and restrictive gate policies are absent. Do not replay the original migration or repair history. |
+| `202612130001_visitor_secdef_rpc_active_guard.sql` | Not recorded | Prerequisite helper is absent. All nine target SECURITY DEFINER RPCs exist, but none of the inspected definitions contains the expected active-account guard. Blocked pending a tested prerequisite and forward-only replacement plan. |
+| `20261215225411_visitor_account_self_read_policy.sql` | Recorded | Hosted history contains this version. |
+| `20261219222100_activity_leaderboard_privacy_hardening.sql` | Recorded | Hosted history contains this version. |
+| `20261225120000_app_releases_acl_hardening.sql` | Not recorded | New forward-only ACL candidate in PR #74. Live anon/authenticated table ACLs were previously found broader than intended. This migration has not been applied to Production; complete isolated ACL/RLS/PostgREST compatibility review first. |
+| `26.11.3_calendar_fields.sql` | Not recorded | Live calendar columns, named checks and partial index match the file. Strong out-of-band/equivalent-application candidate. Do not replay; complete full grants/dependencies comparison before deciding baseline/history treatment. |
 
-These four records correspond to files present in the audited branch.
+## 3. Archived maintenance migration — excluded from active count
 
-## 2. Repository files absent from hosted history
+`supabase/archive/migrations/20261117121103_maintenance_system_initial.sql` is outside the active migration directory. It is an older six-table `private.maintenance_*` implementation with five public SECURITY INVOKER RPCs that directly access private tables. It is not the earlier four-table maintenance SQL described in historical review notes, and it is not equivalent to the current private-schema RPC draft.
 
-The pre-archive inventory contained eight additional migration-like SQL files not present in hosted history; the superseded maintenance migration has since been moved out of the active migration directory, so the current active-path count must be re-enumerated before any future migration operation.
+The live `private` schema exists but has no maintenance tables. Do not restore this archived file to the active path or apply it to Production. Keep the archive decision separate from review of the newer draft.
 
-| File | Live evidence | Baseline classification |
-| --- | --- | --- |
-| `202610310001_app_releases.sql` | `public.app_releases` exists with the same nine-column shape, the same four named admin policies plus public published-read policy, and matching constraints. | Strong evidence this variant's SQL was applied outside migration tracking (or recreated equivalently). Do not execute it again. Verify grants and full object definition before considering history repair. |
-| `20261031_app_releases.sql` | Its alternative `is_latest` column, `is_app_release_admin()` helper, and alternate policy names are not present in the inspected live table/policy snapshot. | Conflicting alternative definition; not applied as a whole. Do not run. Choose one canonical historical definition and archive/remove the other from the active migration path after checking application references. |
-| `202611160001_growth_function_authorization_hardening.sql` | Current postgres default ACL catalog still has global function defaults absent and public schema function defaults granting EXECUTE to anon/authenticated/service_role. This contradicts key default-ACL effects expected by this file. | Not applied as a whole. Some individual function definitions may have been hardened separately; reconcile per function and ACL, not by assuming this file ran. |
-| `202611170001_default_privileges_and_trigger_hardening.sql` | Current public default ACLs still include broad table/sequence/function defaults; global function-default revoke is absent. | Not applied as a whole. Do not mark applied. Any later deployment must account for current live defaults and the separate storage defaults. |
-| `20261117121103_maintenance_system_initial.sql` | None of its six `private.maintenance_*` tables are present. | Not applied. This is a six-table `private` schema migration, **not** the historical four-table SQL. It defines five public `SECURITY INVOKER` RPCs that directly use private tables and does not contain the four private `SECURITY DEFINER` implementation functions in the newer draft. It is an older, incompatible six-table implementation; archived at `supabase/archive/migrations/20261117121103_maintenance_system_initial.sql` and removed from the active `supabase/migrations/` path. It remains unrecorded and must not be applied to production. |
-| `202612120001_visitor_account_disable_enable.sql` | `visitor_accounts.is_active` and policy `visitor_self_read_active` exist, but the expected check constraint `visitor_accounts_active_flags_match`, helper `is_visitor_account_active()`, and restrictive `visitor_active_account_gate` policies are absent. | Not applied atomically as written. Some related objects pre-exist from another source or earlier partial work. Treat as partial/out-of-band overlap; do not repair migration history yet. |
-| `202612130001_visitor_secdef_rpc_active_guard.sql` | Its prerequisite `is_visitor_account_active()` is absent. All nine target SECURITY DEFINER RPCs were found, and none contains the expected active-account guard. | Not applied. Depends on the visitor-account guard migration and must not be applied before its prerequisite is reconciled. |
-| `26.11.3_calendar_fields.sql` | All four event-date columns, both named check constraints, and the partial calendar index exist with definitions matching the file. | Strong evidence the SQL effects were applied outside migration tracking (or recreated equivalently). Filename/version is nonstandard relative to the timestamped files. Do not execute again; create a canonical timestamped baseline record only after full verification. |
+## 4. Live-schema findings relevant to reconciliation
 
+### App Releases
 
-### Maintenance artifact identity correction
-
-The historical four-table SQL described in the earlier review (`maintenance_state`, `maintenance_events`, `maintenance_scopes`, `maintenance_audit_logs`, originally under `public`) is a separate artifact and is **not** the file `supabase/migrations/20261117121103_maintenance_system_initial.sql`.
-
-The repository migration file actually creates six `private.maintenance_*` tables. Its function inventory contains the five public `SECURITY INVOKER` RPCs plus two trigger helpers; it does not contain the newer draft's four private `SECURITY DEFINER` admin implementations. The newer draft also adds stricter preflight checks and a different privilege boundary. Therefore:
-
-- Do not describe the repository migration as the old four-table SQL.
-- Do not run either historical four-table SQL or the unrecorded six-table migration against production.
-- Do not assume the unrecorded migration is equivalent to the current draft merely because both create six tables.
-- Keep the migration file's active-path retirement/archive decision separate; this patch does not move or delete it.
-
-## 3. Specific live-schema comparisons
-
-### App releases
-
-The live `public.app_releases` columns are:
+The inspected live `public.app_releases` shape contains:
 
 `id, version_code, version_name, release_notes, apk_url, published, created_at, published_at, created_by`.
 
-The live constraints include the primary key, positive version-code check, unique version code, and `created_by` foreign key to `auth.users(id)`. The inspected policies match the first file's policy names and logic. The alternative file expects a materially different table shape and helper function. This is a strong variant identification, not yet a complete proof of every grant/index/comment.
+The primary key, positive version-code check, unique version code, `created_by` foreign key to `auth.users(id)`, and inspected policy names/logic match the first app-release migration variant. This is strong variant evidence, not proof of every index, grant, comment or dependency.
+
+The live ACL audit found excessive table privileges for `anon` and `authenticated`. The PR's new ACL migration is a forward-only hardening candidate and remains unapplied. It intentionally leaves `service_role` unchanged pending a separate usage/dependency audit.
 
 ### Calendar fields
 
-The live `public.announcements` table contains `event_date`, `event_end_date`, `event_date_source`, and non-null `event_date_confirmed` defaulting to false. Both named check constraints and the partial index `announcements_calendar_event_date_idx` match the SQL file. The SQL is therefore already represented in live schema state despite not being in migration history.
+The live `public.announcements` table contains `event_date`, `event_end_date`, `event_date_source`, and non-null `event_date_confirmed` defaulting to false. The inspected named checks and partial calendar index match the calendar migration. Preserve the live objects; do not replay the file.
 
 ### Visitor-account guard
 
-The live state is mixed: `is_active` and `visitor_self_read_active` exist, but the function, consistency check, and restrictive gate policies expected from the 2026-12-12 migration do not. The nine SECURITY DEFINER RPCs targeted by the 2026-12-13 migration are present but none contains the guard call. The dependent migration cannot safely be run until the missing prerequisite and intended policy behavior are reviewed.
+The inspected data snapshot contained 4 visitor-account rows, with 0 mismatches between `active` and `is_active`. This confirms current flag consistency for those rows only; it does not prove the missing consistency constraint or guard logic exists.
+
+The expected `is_visitor_account_active()` helper and restrictive gate policies are absent. All 9 target SECURITY DEFINER RPCs exist, but 0/9 inspected definitions contain the expected helper guard. The dependent RPC migration must remain blocked until the prerequisite and function replacements are designed and tested.
 
 ### Default ACLs
 
-For objects created by `postgres`, the live catalog shows schema-specific defaults in both `public` and `storage`. In particular, the public function default ACL still grants EXECUTE to anon, authenticated, and service_role, and no global function-default ACL row was returned. This confirms that the expected global/default-ACL hardening from the two unrecorded November files is not present as a complete change. Do not infer that a function-level ACL review has been completed just because selected function definitions currently have a fixed search_path.
+For objects created by `postgres`, the inspected catalog showed schema-specific defaults in `public` and `storage`. Public function defaults still grant EXECUTE to `anon`, `authenticated`, and `service_role`; the expected global function-default revoke was absent. Do not infer that a global ACL migration ran, and do not change project-wide defaults without cross-schema compatibility review.
 
-## 4. Safe reconciliation plan
+### Maintenance draft
 
-1. **Freeze automatic migration application.** Do not run `supabase db push` or apply the migration directory as a batch.
-2. **Select canonical app-release history.** Retain the variant that matches the live schema; archive the incompatible alternative outside the active migrations directory after checking client code and historical intent.
-3. **Reconcile calendar SQL.** Preserve the live columns/constraints/index. After a full schema comparison, create a timestamped baseline migration or approved history-repair entry; do not re-run the old SQL.
-4. **Reconcile visitor-account changes.** Determine the origin of the existing `is_active` column and `visitor_self_read_active` policy. Design a forward-only migration that safely completes the intended function, consistency constraint, and restrictive policies; validate all nine SECURITY DEFINER RPCs in isolation first.
-5. **Reconcile growth/default ACL changes.** Compare every target function definition, owner, `proconfig`, and effective EXECUTE ACL with the live catalog. Build a new forward migration from the current live state rather than replaying historical definitions blindly.
-6. **Retire the old maintenance migration from the active path.** Keep the newer reviewed draft as a draft until its formal migration has been separately approved and tested. Do not apply both maintenance architectures.
-7. **Only then repair migration history.** Use migration-history repair only for a file whose complete effects have been verified in production and whose canonical version is stable. A matching table name or partial column set is insufficient.
-8. **Re-run isolated PostgreSQL, PostgREST/GoTrue, Deno, and application compatibility tests** against the exact final migration set and exact commit SHA before any production approval.
+The current maintenance SQL remains a draft. The `private` schema exists but contains no maintenance tables. The draft's global default function EXECUTE revoke could affect future postgres-created functions across schemas; this remains a release blocker until its full scope and compatibility are reviewed.
 
-## 5. Explicit non-actions
+## 5. Safe forward-only reconciliation plan
 
-- No production SQL was executed or modified during this audit.
-- No migration history rows were inserted, deleted, or repaired.
-- No Supabase settings, RLS policies, grants, functions, or tables were changed.
+1. Freeze automatic migration application. Do not batch-run `supabase db push`.
+2. Finish the app-release variant comparison across columns, constraints, indexes, policies, triggers, grants, comments and application references. Keep the new ACL hardening migration separate from historical baseline reconciliation.
+3. Complete the calendar full-definition comparison. Decide its baseline/history disposition only after verifying all effects.
+4. Trace the origin of visitor-account partial objects. Design a forward-only completion migration and test all nine SECURITY DEFINER RPCs for visitor, member and administrator behavior.
+5. Build a function-by-function growth/default-ACL inventory including signature, owner, SECURITY DEFINER, volatility, fixed search_path and effective EXECUTE grants. Evaluate public and storage defaults separately.
+6. Keep the archived six-table maintenance migration out of the active path. Review the newer draft against the four-table historical requirements without combining incompatible schemas or permission models.
+7. Create only deliberate timestamped forward migrations from the verified live baseline.
+8. Consider migration-history repair last, and only when the complete effects of a stable canonical file are proven to exist. Never use repair to conceal partial application.
+9. Run isolated PostgreSQL, PostgREST/GoTrue, Deno and application compatibility tests against the exact final commit before any production approval.
+
+## 6. Explicit non-actions and release decision
+
+- No Production SQL was executed or modified in this documentation update.
+- No migration history rows were inserted, deleted or repaired.
+- No Supabase settings, grants, policies, functions or tables were changed.
 - No Edge Functions were deployed.
-- No branch was merged.
+- No GitHub Pages deployment occurred.
+- PR #74 was not merged.
 
-## Release decision
-
-**Blocked — baseline reconciliation required.** The next safe deliverable is a canonical migration inventory and forward-only reconciliation plan. Production migration execution requires separate explicit approval after that plan is reviewed.
+**Release decision: blocked pending reconciliation and compatibility review.** This document is an audit record, not a migration script or production authorization.
