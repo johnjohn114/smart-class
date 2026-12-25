@@ -50,6 +50,26 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'FAIL: PUBLIC unexpectedly retains a table privilege on app_releases';
   END IF;
+
+  -- Table-level grants are tested above. Also reject independent column ACLs,
+  -- because REVOKE on the table does not clear grants made on individual columns.
+  IF EXISTS (
+    SELECT 1
+      FROM pg_catalog.pg_attribute AS att
+      JOIN pg_catalog.pg_class AS c ON c.oid = att.attrelid
+      CROSS JOIN LATERAL aclexplode(att.attacl) AS a
+     WHERE c.oid = 'public.app_releases'::regclass
+       AND att.attnum > 0
+       AND NOT att.attisdropped
+       AND a.grantee IN (
+         0,
+         (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'anon'),
+         (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'authenticated')
+       )
+       AND a.privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES')
+  ) THEN
+    RAISE EXCEPTION 'FAIL: PUBLIC, anon, or authenticated unexpectedly retains a column-level ACL on app_releases';
+  END IF;
 END
 $acl$;
 
