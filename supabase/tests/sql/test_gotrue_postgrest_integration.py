@@ -232,7 +232,7 @@ def main():
     max_length_payload = {
         "title": "T" * 200,
         "message": "M" * 4000,
-        "internal_note": "N" * 4000,
+        "internal_note": "N" * 5000,
         "is_global": True,
         "scope_codes": [],
         "starts_at": iso(length_start),
@@ -248,7 +248,7 @@ def main():
     for field, too_long in (
         ("title", "T" * 201),
         ("message", "M" * 4001),
-        ("internal_note", "N" * 4001),
+        ("internal_note", "N" * 5001),
         ("reason", "R" * 201),
     ):
         invalid_length_payload = dict(max_length_payload)
