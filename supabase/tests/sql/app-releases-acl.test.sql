@@ -93,19 +93,16 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-  BEGIN
-    UPDATE public.app_releases SET version_name = 'Member changed'
-     WHERE version_code = 100;
+  UPDATE public.app_releases SET version_name = 'Member changed'
+   WHERE version_code = 100;
+  IF FOUND THEN
     RAISE EXCEPTION 'FAIL: non-admin unexpectedly updated a release';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
-  BEGIN
-    DELETE FROM public.app_releases WHERE version_code = 100;
+  END IF;
+
+  DELETE FROM public.app_releases WHERE version_code = 100;
+  IF FOUND THEN
     RAISE EXCEPTION 'FAIL: non-admin unexpectedly deleted a release';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
+  END IF;
 END
 $member$;
 RESET ROLE;
