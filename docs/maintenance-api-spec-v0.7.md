@@ -304,7 +304,7 @@ Request：
 |---|---:|---|
 | `title` | 200 字元 | 管理介面 maxlength、Edge Function parser、SQL CHECK/validation |
 | `message` | 4,000 字元 | 管理介面 maxlength、Edge Function parser、SQL CHECK/validation |
-| `internal_note` | 4,000 字元 | 管理介面 maxlength、Edge Function parser、SQL validation |
+| `internal_note` | 5,000 字元 | 管理介面 maxlength、Edge Function parser、SQL CHECK/validation |
 | `reason` | 500 字元 | 管理介面 maxlength、Edge Function parser、SQL validation |
 
 七個 scope code 也已逐一比對管理介面 checkbox、Edge Function `SCOPE_CODES`、SQL CHECK/seed，三處一致：`site_core`、`announcements_info`、`events_competitions`、`video_content`、`membership_growth`、`store_support`、`downloads_app`。這是程式碼一致性核對，不代表已在正式資料庫建立 seed。
