@@ -91,6 +91,13 @@ CREATE POLICY "Admins can delete app releases"
 -- Reproduce the excessive client ACL observed in the read-only production audit.
 GRANT ALL PRIVILEGES ON TABLE public.app_releases TO anon, authenticated;
 
+-- Seed independent PUBLIC and column-level grants as well. These must be
+-- cleared by the forward migration, not merely hidden by table-level REVOKE.
+GRANT ALL PRIVILEGES ON TABLE public.app_releases TO PUBLIC;
+GRANT INSERT (version_code) ON TABLE public.app_releases TO PUBLIC;
+GRANT UPDATE (version_name) ON TABLE public.app_releases TO anon;
+GRANT SELECT (release_notes) ON TABLE public.app_releases TO authenticated;
+
 INSERT INTO public.profiles (id, role) VALUES
   ('00000000-0000-4000-8000-000000000001', 'admin'),
   ('00000000-0000-4000-8000-000000000002', 'visitor');
