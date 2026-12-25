@@ -40,6 +40,8 @@ CREATE TABLE public.profiles (
   role text NOT NULL CHECK (role IN ('admin', 'visitor'))
 );
 
+GRANT SELECT ON TABLE public.profiles TO authenticated;
+
 CREATE TABLE public.app_releases (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   version_code integer NOT NULL UNIQUE CHECK (version_code > 0),
