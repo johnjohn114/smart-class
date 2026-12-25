@@ -352,9 +352,9 @@ jobs:
             psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/tests/sql/activity_member_stats_view_hardening_setup.sql
             if [ "$order" = "leaderboard-first" ]; then
               psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219222100_activity_leaderboard_privacy_hardening.sql
-              psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/migrations/20261117121103_maintenance_system_initial.sql
+              psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/archive/migrations/20261117121103_maintenance_system_initial.sql
             else
-              psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/migrations/20261117121103_maintenance_system_initial.sql
+              psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/archive/migrations/20261117121103_maintenance_system_initial.sql
               psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219222100_activity_leaderboard_privacy_hardening.sql
             fi
             psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/tests/sql/private-schema-migration-order.test.sql
