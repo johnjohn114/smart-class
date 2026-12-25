@@ -311,6 +311,10 @@ BEGIN
   END IF;
 
   request_payload := pg_catalog.jsonb_set(
+    request_payload, '{internal_note}', pg_catalog.to_jsonb(pg_catalog.repeat('丙', 5000)), false
+  );
+
+  request_payload := pg_catalog.jsonb_set(
     request_payload, '{title}', pg_catalog.to_jsonb('Changed title'::text), false
   );
   BEGIN
