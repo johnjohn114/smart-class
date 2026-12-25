@@ -266,11 +266,12 @@ DECLARE
   first_result jsonb;
   replay_result jsonb;
   conflict_seen boolean := false;
+  too_long_rejected boolean := false;
 BEGIN
   request_payload := jsonb_build_object(
     'title', '  CI isolated maintenance event  ', 
     'message', '  Public maintenance notice  ', 
-    'internal_note', '  CI_PRIVATE_NOTE_DO_NOT_EXPOSE  ', 
+    'internal_note', pg_catalog.repeat('丙', 5000), 
     'is_global', true,
     'scope_codes', '[]'::jsonb,
     'starts_at', pg_catalog.to_char((pg_catalog.now() - interval '5 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') || '+00:00',
@@ -283,7 +284,7 @@ BEGIN
   -- Equivalent semantic payload: trimmed text and UTC Z timestamps instead of +00:00.
   request_payload := pg_catalog.jsonb_set(request_payload, '{title}', pg_catalog.to_jsonb('CI isolated maintenance event'::text), false);
   request_payload := pg_catalog.jsonb_set(request_payload, '{message}', pg_catalog.to_jsonb('Public maintenance notice'::text), false);
-  request_payload := pg_catalog.jsonb_set(request_payload, '{internal_note}', pg_catalog.to_jsonb('CI_PRIVATE_NOTE_DO_NOT_EXPOSE'::text), false);
+  request_payload := pg_catalog.jsonb_set(request_payload, '{internal_note}', pg_catalog.to_jsonb(pg_catalog.repeat('丙', 5000)), false);
   request_payload := pg_catalog.jsonb_set(request_payload, '{reason}', pg_catalog.to_jsonb('isolated PostgreSQL integration test'::text), false);
   request_payload := pg_catalog.jsonb_set(request_payload, '{starts_at}',
     pg_catalog.to_jsonb(pg_catalog.to_char((pg_catalog.now() - interval '5 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') || 'Z'), false);
@@ -292,6 +293,21 @@ BEGIN
   replay_result := public.maintenance_event_create(request_payload);
   IF first_result IS DISTINCT FROM replay_result THEN
     RAISE EXCEPTION 'FAIL: idempotent replay did not return the original response';
+  END IF;
+
+  request_payload := pg_catalog.jsonb_set(
+    request_payload, '{internal_note}', pg_catalog.to_jsonb(pg_catalog.repeat('丙', 5001)), false
+  );
+  request_payload := pg_catalog.jsonb_set(
+    request_payload, '{idempotency_key}', pg_catalog.to_jsonb('00000000-0000-4000-8000-000000000013'::text), false
+  );
+  BEGIN
+    PERFORM public.maintenance_event_create(request_payload);
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    too_long_rejected := true;
+  END;
+  IF NOT too_long_rejected THEN
+    RAISE EXCEPTION 'FAIL: 5001-character internal_note was accepted';
   END IF;
 
   request_payload := pg_catalog.jsonb_set(
@@ -322,7 +338,7 @@ BEGIN
   IF (result #>> '{data,is_maintenance}')::boolean IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'FAIL: active event was not visible through public status RPC';
   END IF;
-  IF result::text LIKE '%CI_PRIVATE_NOTE_DO_NOT_EXPOSE%' THEN
+  IF result::text LIKE '%' || pg_catalog.repeat('丙', 5000) || '%' THEN
     RAISE EXCEPTION 'FAIL: public status RPC exposed an internal note';
   END IF;
   SELECT count(*) INTO visible_events FROM private.maintenance_events;
@@ -376,7 +392,7 @@ DECLARE
   idempotency_rows integer;
 BEGIN
   SELECT count(*) INTO note_rows FROM private.maintenance_event_private_notes
-   WHERE internal_note = 'CI_PRIVATE_NOTE_DO_NOT_EXPOSE';
+   WHERE pg_catalog.char_length(internal_note) = 5000;
   SELECT count(*) INTO audit_rows FROM private.maintenance_audit_logs;
   SELECT count(*) INTO idempotency_rows FROM private.maintenance_idempotency;
   IF note_rows <> 1 OR audit_rows <> 1 OR idempotency_rows <> 1 THEN
