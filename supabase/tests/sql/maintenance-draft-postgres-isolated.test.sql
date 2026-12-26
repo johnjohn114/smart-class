@@ -163,19 +163,27 @@ DROP TABLE private.maintenance_default_acl_probe;
 
 CREATE FUNCTION private.maintenance_default_acl_function_probe()
 RETURNS integer LANGUAGE sql AS $probe$ SELECT 1 $probe$;
-DO $future_function_acl$
+DO $future_function_acl_default$
+BEGIN
+  IF NOT has_function_privilege('anon', 'private.maintenance_default_acl_function_probe()', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'private.maintenance_default_acl_function_probe()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'FAIL: expected PostgreSQL default PUBLIC EXECUTE was not present';
+  END IF;
+END
+$future_function_acl_default$;
+REVOKE ALL ON FUNCTION private.maintenance_default_acl_function_probe() FROM PUBLIC, anon, authenticated;
+DO $future_function_acl_revoked$
 BEGIN
   IF has_function_privilege('anon', 'private.maintenance_default_acl_function_probe()', 'EXECUTE')
      OR has_function_privilege('authenticated', 'private.maintenance_default_acl_function_probe()', 'EXECUTE') THEN
-    RAISE EXCEPTION 'FAIL: a future private function inherits client EXECUTE privileges';
+    RAISE EXCEPTION 'FAIL: explicit private function REVOKE did not remove client EXECUTE';
   END IF;
 END
-$future_function_acl$;
+$future_function_acl_revoked$;
 DROP FUNCTION private.maintenance_default_acl_function_probe();
 
 -- PostgreSQL grants EXECUTE to PUBLIC on newly-created functions by default.
--- Any future SECURITY DEFINER helper must therefore explicitly REVOKE EXECUTE
--- from PUBLIC/anon and grant only the intended role after creation.
+-- Every private function must therefore explicitly REVOKE EXECUTE after creation.
 
 DO $anon_acl$
 BEGIN
