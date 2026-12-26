@@ -340,7 +340,7 @@ RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 DECLARE
   v_actor uuid := private.maintenance_test_assert_member();
   v_id uuid;
@@ -443,11 +443,11 @@ AS $$ SELECT private.maintenance_test_account_revoke_internal(); $$;
 
 CREATE FUNCTION public.maintenance_test_competition_create(p_title text)
 RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = ''
-AS $ SELECT private.maintenance_test_competition_create_internal(p_title); $;
+AS $$ SELECT private.maintenance_test_competition_create_internal(p_title); $$;
 
 CREATE FUNCTION public.maintenance_test_competitions_list()
 RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = ''
-AS $ SELECT private.maintenance_test_competitions_list_internal(); $;
+AS $$ SELECT private.maintenance_test_competitions_list_internal(); $$;
 
 CREATE FUNCTION public.maintenance_test_register(p_competition_id uuid)
 RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = ''
