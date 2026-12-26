@@ -30,6 +30,14 @@ Use dedicated private test tables for test competitions, registrations, waitlist
 
 The test account may create or modify only its own test-member records. Administrators may create test fixtures and inspect/manage test records. All functions must validate the caller on the server and use a fixed empty `search_path` when SECURITY DEFINER is necessary.
 
+## Branch implementation added — 2026-12-26
+
+- Added `public.maintenance_test_competitions_list()` and a private SECURITY DEFINER implementation. It returns only isolated test competitions and permits only an administrator or the designated active test account while `events_competitions` maintenance is active.
+- Added `maintenance-test.html` and `maintenance-test.js` as a direct, unlinked test-area entry point. The page obtains access through `maintenance_test_access`, lists test fixtures through the new list RPC, lets administrators create fixtures, and exposes registration/waitlist/check-in actions only to the designated test account.
+- Extended the isolated SQL test to assert listing works for the designated account and is denied to ordinary visitors and disabled designated accounts. It also checks the public RPC EXECUTE ACL.
+- Wired `supabase/tests/sql/maintenance-test-account-isolation.test.sql` into the disposable PostgreSQL CI job using a separate database, after the base maintenance RPC integration test. This executes both SQL drafts in the test harness; it does not apply them to Production.
+- The first CI execution exposed malformed dollar quoting in the new SQL function/wrapper. The delimiters were corrected on the branch. The next run must pass before this work can be considered verified.
+
 ## Required tests before this can be called complete
 
 - The designated active test account can enter the test area.
