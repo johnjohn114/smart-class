@@ -14,6 +14,13 @@ class MaintenanceFeatureGateTests(unittest.TestCase):
         self.assertIn(guard, client)
         self.assertLess(client.index(guard), client.index("async function fetchStatus"))
 
+    def test_public_config_does_not_ship_demo_visitor_password(self):
+        config = (ROOT / "config.js").read_text(encoding="utf-8")
+        app = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn("DEMO_VISITOR_PASSWORD", config)
+        self.assertIn("const email=$('visitorEmail').value.trim(),password=$('visitorPassword').value;", app)
+        self.assertIn("body:JSON.stringify({email,password})", app)
+
     def test_admin_mutations_stay_disabled_until_backend_list_succeeds(self):
         script = (ROOT / "admin.js").read_text(encoding="utf-8")
         html = (ROOT / "admin.html").read_text(encoding="utf-8")

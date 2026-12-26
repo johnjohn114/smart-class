@@ -1,12 +1,13 @@
 name: Maintenance Edge Function Checks
 # Visitor activation checks run on the dedicated hardening branch.
-# Includes disposable PostgreSQL 17 checks for default ACLs and trigger side effects.
+# Includes disposable PostgreSQL 17 checks for default ACLs, trigger side effects, and the maintenance SQL draft.
 
 on:
   workflow_dispatch:
   push:
     branches:
       - feature/maintenance-system
+      - feature/maintenance-backend-hardening-20261220
       - fix/visitor-account-disable-enable
       - fix/26-12-18-migration-compatibility-repair
       - fix/26-12-16-activity-leaderboard-hardening
@@ -17,6 +18,7 @@ on:
       - "maintenance-client.js"
       - "admin.js"
       - "admin.html"
+      - "admin-app-releases.js"
       - "tests/test_maintenance_feature_gate.py"
       - "supabase/functions/**"
       - "tests/test_visitor_password_minimum.py"
@@ -24,6 +26,10 @@ on:
       - "tests/test_visitor_account_activation.py"
       - "tests/test_growth_reward_admin_null_guard.py"
       - "tests/test_verify_maintenance_sql_draft.py"
+      - "tests/test_maintenance_draft_sql.py"
+      - "tests/test_maintenance_test_account_isolation_sql.py"
+      - "supabase/tests/sql/maintenance-test-account-isolation.test.sql"
+      - "supabase/sql/maintenance-test-account-isolation-draft-v0.1.sql"
       - "scripts/verify_maintenance_sql_draft.py"
       - "tests/test_activity_leaderboard_privacy.py"
       - "tests/test_supabase_api_schema_exposure.py"
@@ -33,10 +39,12 @@ on:
       - "supabase/tests/functions/**"
       - "supabase/tests/sql/**"
       - "supabase/sql/**"
+      - "docs/maintenance-production-release-checklist-v0.1.md"
+      - "docs/migration-baseline-reconciliation-audit-2026-12-23.md"
       - "supabase/migrations/**"
+      - "supabase/archive/migrations/**"
       - "supabase/tests/sql/growth-function-authorization.test.sql"
       - "supabase/migrations/202611160001_growth_function_authorization_hardening.sql"
-      - "supabase/migrations/20261117121103_maintenance_system_initial.sql"
       - "supabase/migrations/202612120001_visitor_account_disable_enable.sql"
       - ".github/workflows/maintenance-edge-functions.yml"
   pull_request:
@@ -46,6 +54,7 @@ on:
       - "my.html"
       - "admin.js"
       - "admin.html"
+      - "admin-app-releases.js"
       - "schema_upgrade_rerunnable.sql"
       - "tests/test_schema_upgrade_growth_acl.py"
       - "tests/test_notifications_contract.py"
@@ -81,6 +90,7 @@ jobs:
         run: |
           node --check app.js
           node --check admin.js
+          node --check admin-app-releases.js
 
       - name: Run notification page contract tests
         run: python -m unittest discover -s tests -p 'test_notifications_contract.py' -v
@@ -144,6 +154,11 @@ jobs:
 
       - name: Test maintenance SQL static guardrails
         run: python -m unittest discover -s tests -p 'test_verify_maintenance_sql_draft.py'
+      - name: Test maintenance draft SQL contract
+        run: python -m unittest discover -s tests -p 'test_maintenance_draft_sql.py'
+
+      - name: Test maintenance test-account isolation SQL contract
+        run: python -m unittest discover -s tests -p 'test_maintenance_test_account_isolation_sql.py' -v
 
   maintenance-gotrue-postgrest-integration:
     name: GoTrue-issued JWT and PostgREST integration
@@ -239,7 +254,7 @@ jobs:
       - name: Apply maintenance SQL draft to disposable GoTrue database
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_gotrue_test
-        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261117121103_maintenance_system_initial.sql
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/sql/maintenance-private-schema-rpc-draft-v0.1.sql
 
       - name: Start PostgREST against GoTrue database
         run: |
@@ -268,6 +283,64 @@ jobs:
           GOTRUE_URL: http://localhost:9999
           POSTGREST_URL: http://localhost:3000
         run: python supabase/tests/sql/test_gotrue_postgrest_integration.py
+
+
+  app-releases-acl-integration:
+    name: App releases ACL and PostgREST integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: app_releases_acl_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d app_releases_acl_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare app releases ACL fixture and apply forward migration
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app_releases_acl_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/app-releases-acl-setup.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261225120000_app_releases_acl_hardening.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/app-releases-acl.test.sql
+
+      - name: Start PostgREST against app releases ACL fixture
+        run: |
+          docker run --detach --network host --name app-releases-postgrest \
+            --env PGRST_DB_URI=postgres://authenticator:authenticator@127.0.0.1:5432/app_releases_acl_test \
+            --env PGRST_DB_SCHEMAS=public \
+            --env PGRST_DB_ANON_ROLE=anon \
+            --env PGRST_JWT_SECRET=app-releases-acl-ci-secret-at-least-32-bytes-long \
+            --env PGRST_SERVER_PORT=3002 \
+            postgrest/postgrest:v12.2.3
+
+      - name: Wait for App Releases PostgREST
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:3002/ >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs app-releases-postgrest
+          echo 'App releases PostgREST did not become ready' >&2
+          exit 1
+
+      - name: Verify app releases JWT, RLS and CRUD through PostgREST
+        env:
+          POSTGREST_URL: http://localhost:3002
+          TEST_JWT_SECRET: app-releases-acl-ci-secret-at-least-32-bytes-long
+        run: python supabase/tests/sql/test_app_releases_postgrest.py
 
   maintenance-postgres-integration:
     name: Isolated PostgreSQL RPC and RLS tests
@@ -306,6 +379,14 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/maintenance-postgres-isolated.test.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE maintenance_draft_test"
+          psql postgresql://postgres:postgres@localhost:5432/maintenance_draft_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/maintenance-draft-postgres-isolated.test.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE maintenance_test_account_isolation"
+          psql postgresql://postgres:postgres@localhost:5432/maintenance_test_account_isolation \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/maintenance-test-account-isolation.test.sql
 
       - name: Run growth function authorization regression tests
         env:
@@ -342,9 +423,9 @@ jobs:
             psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/tests/sql/activity_member_stats_view_hardening_setup.sql
             if [ "$order" = "leaderboard-first" ]; then
               psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219222100_activity_leaderboard_privacy_hardening.sql
-              psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/migrations/20261117121103_maintenance_system_initial.sql
+              psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/archive/migrations/20261117121103_maintenance_system_initial.sql
             else
-              psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/migrations/20261117121103_maintenance_system_initial.sql
+              psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/archive/migrations/20261117121103_maintenance_system_initial.sql
               psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219222100_activity_leaderboard_privacy_hardening.sql
             fi
             psql "$test_url" -v ON_ERROR_STOP=1 -f supabase/tests/sql/private-schema-migration-order.test.sql
@@ -369,7 +450,7 @@ jobs:
             --env PGRST_SERVER_PORT=3001 \
             postgrest/postgrest:v12.2.3
 
-      - name: Wait for activity leaderboard PostgREST
+      - name: Wait for Activity Leaderboard PostgREST
         run: |
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://localhost:3001/ >/dev/null; then

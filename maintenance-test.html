@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>維護測試專區｜智慧教室</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .maintenanceTestWrap{max-width:900px;margin:40px auto;padding:0 18px}
+    .maintenanceTestPanel{background:var(--card-bg,#fff);border:1px solid var(--border-color,#ddd);border-radius:16px;padding:22px;margin:18px 0}
+    .maintenanceTestStatus{padding:12px 14px;border-radius:10px;background:#eef4ff;margin:14px 0;line-height:1.6}
+    .maintenanceTestStatus[data-state="error"]{background:#fff0f0;color:#8b1e1e}
+    .maintenanceTestStatus[data-state="success"]{background:#edf9f0;color:#176b32}
+    .maintenanceTestList{display:grid;gap:12px}
+    .maintenanceTestItem{border:1px solid var(--border-color,#ddd);border-radius:12px;padding:16px;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    .maintenanceTestItem h3{margin:0 0 5px}
+    .maintenanceTestActions{display:flex;gap:8px;flex-wrap:wrap}
+    .maintenanceTestActions button{min-height:40px}
+    .maintenanceTestForm{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+    .maintenanceTestForm input{flex:1;min-width:220px}
+    .maintenanceTestHidden{display:none!important}
+  </style>
+</head>
+<body>
+  <header><div class="nav"><div class="logo">🛠️ 維護測試專區</div><nav><a href="index.html">返回網站</a><a href="admin.html">管理後台</a></nav></div></header>
+  <main class="maintenanceTestWrap">
+    <h1>維護測試專區</h1>
+    <p class="sub">此專區只允許管理員及管理員指定的單一測試訪客帳號使用。測試報名、候補及簽到只寫入隔離測試資料，不會修改正式競賽資料。</p>
+    <div id="maintenanceTestStatus" class="maintenanceTestStatus" role="status" aria-live="polite">正在確認登入與測試權限…</div>
+    <section id="maintenanceTestAdmin" class="maintenanceTestPanel maintenanceTestHidden">
+      <h2>管理員：建立測試競賽</h2>
+      <div class="maintenanceTestForm">
+        <input id="maintenanceTestTitle" maxlength="200" placeholder="測試競賽名稱" aria-label="測試競賽名稱">
+        <button id="maintenanceTestCreate" type="button">建立測試競賽</button>
+      </div>
+    </section>
+    <section id="maintenanceTestMember" class="maintenanceTestPanel maintenanceTestHidden">
+      <h2>指定測試帳號：測試操作</h2>
+      <p class="sub">請從下方管理員建立的測試競賽中選擇，不需要輸入正式競賽編號。</p>
+    </section>
+    <section id="maintenanceTestCompetitionsPanel" class="maintenanceTestPanel maintenanceTestHidden">
+      <div class="dashboardHeader">
+        <div><h2>測試競賽列表</h2><p class="sub">資料來自獨立的 private 測試資料表。</p></div>
+        <button id="maintenanceTestRefresh" class="btn secondary" type="button">重新整理</button>
+      </div>
+      <div id="maintenanceTestCompetitions" class="maintenanceTestList"></div>
+    </section>
+  </main>
+  <script src="config.js"></script>
+  <script src="maintenance-test.js?v=0.1.0"></script>
+</body>
+</html>

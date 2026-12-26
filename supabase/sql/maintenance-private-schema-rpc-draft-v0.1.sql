@@ -1,16 +1,117 @@
--- Maintenance private schema + RPC draft v0.1
+-- Maintenance private schema + RPC draft v0.3
+-- Apply atomically: prevents partially installed objects/default PUBLIC EXECUTE exposure.
+BEGIN;
 -- DEVELOPMENT DRAFT ONLY. DO NOT RUN AGAINST PRODUCTION.
--- Architecture: user JWT + SECURITY INVOKER + RLS. No service_role impersonation.
+-- Architecture: public SECURITY INVOKER wrappers call validated SECURITY DEFINER implementations in non-exposed private schema. No service_role impersonation.
 -- Preconditions: public.is_admin() exists and is callable by authenticated users.
 -- This file is intentionally not stored under supabase/migrations/.
+-- Existing private schema may contain only the pre-existing public leaderboard helper; preserve it unchanged.
 
 DO $preflight$
 BEGIN
+  -- SECURITY DEFINER helpers must be owned by the trusted postgres role.
+  -- Fail closed if this draft is run under a different SQL Editor/migration role.
+  IF current_user <> 'postgres' THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: run this draft as postgres so privileged function ownership is predictable';
+  END IF;
   IF pg_catalog.to_regprocedure('public.is_admin()') IS NULL THEN
     RAISE EXCEPTION 'PRECONDITION_FAILED: public.is_admin() is required';
   END IF;
-  IF EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'private') THEN
-    RAISE EXCEPTION 'PRECONDITION_FAILED: private schema already exists; inspect it before applying this draft';
+  -- These are the write tables used by member-facing event operations.
+  -- Fail closed rather than silently installing a maintenance gate on only a subset.
+  IF pg_catalog.to_regclass('public.competition_registrations') IS NULL
+     OR pg_catalog.to_regclass('public.competition_waitlist') IS NULL
+     OR pg_catalog.to_regclass('public.competition_attendance') IS NULL THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: event registration, waitlist, and attendance tables are required';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_namespace n
+    WHERE n.nspname = 'private'
+      AND pg_catalog.pg_get_userbyid(n.nspowner) <> 'postgres'
+  ) THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: existing private schema is not owned by postgres; inspect ownership before applying';
+  END IF;
+  -- Reject every common user-defined object class, not just tables/functions.
+  -- This prevents silently layering over enums, operators, collations, or text-search objects.
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_proc p
+    JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'private'
+      AND NOT (
+        p.proname = 'activity_public_leaderboard_rows'
+        AND pg_catalog.pg_get_function_identity_arguments(p.oid) = ''
+      )
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_type t
+    JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_operator o
+    JOIN pg_catalog.pg_namespace n ON n.oid = o.oprnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_collation c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.collnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_conversion c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_opclass c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.opcnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_opfamily f
+    JOIN pg_catalog.pg_namespace n ON n.oid = f.opfnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_ts_dict d
+    JOIN pg_catalog.pg_namespace n ON n.oid = d.dictnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_ts_parser p
+    JOIN pg_catalog.pg_namespace n ON n.oid = p.prsnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_ts_template t
+    JOIN pg_catalog.pg_namespace n ON n.oid = t.tmplnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_ts_config c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.cfgnamespace
+    WHERE n.nspname = 'private'
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_statistic_ext s
+    JOIN pg_catalog.pg_namespace n ON n.oid = s.stxnamespace
+    WHERE n.nspname = 'private'
+  ) THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: private schema contains existing objects; reconcile them before applying';
+  END IF;
+  -- Preserve the existing public leaderboard helper, but fail closed if its
+  -- security contract differs from the production object already reviewed.
+  IF pg_catalog.to_regprocedure('private.activity_public_leaderboard_rows()') IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1
+       FROM pg_catalog.pg_proc p
+       JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname = 'private'
+         AND p.proname = 'activity_public_leaderboard_rows'
+         AND pg_catalog.pg_get_function_identity_arguments(p.oid) = ''
+         AND pg_catalog.pg_get_userbyid(p.proowner) = 'postgres'
+         AND p.prosecdef = true
+         AND p.provolatile = 's'
+         AND p.proconfig @> ARRAY['search_path=""']
+         AND pg_catalog.pg_get_function_result(p.oid)
+             = 'TABLE(nickname text, attended_count integer, activity_points integer)'
+         AND pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+         AND pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+     ) THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: existing leaderboard helper security contract differs; inspect before applying';
   END IF;
   IF pg_catalog.to_regprocedure('public.maintenance_status_public(jsonb)') IS NOT NULL
      OR pg_catalog.to_regprocedure('public.maintenance_admin_list(jsonb)') IS NOT NULL
@@ -22,9 +123,20 @@ BEGIN
 END
 $preflight$;
 
-CREATE SCHEMA private;
+CREATE SCHEMA IF NOT EXISTS private AUTHORIZATION postgres;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
 GRANT USAGE ON SCHEMA private TO anon, authenticated;
+-- Private tables: revoke future client table privileges in this schema.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private
+  REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated;
+-- Do not change postgres global default privileges here.
+-- The table default above restricts future private tables. PostgreSQL's built-in
+-- global default grants EXECUTE on new functions to PUBLIC; a schema-specific
+-- REVOKE cannot subtract that global grant. Keep this scoped default REVOKE for
+-- any explicit anon/authenticated defaults, and explicitly REVOKE/GRANT every
+-- private function below (and every future private function) after creation.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private
+  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
 
 CREATE TABLE private.maintenance_scopes (
   code text PRIMARY KEY,
@@ -62,7 +174,7 @@ CREATE TABLE private.maintenance_events (
 
 CREATE TABLE private.maintenance_event_private_notes (
   event_id uuid PRIMARY KEY REFERENCES private.maintenance_events(id) ON DELETE RESTRICT,
-  internal_note text CHECK (internal_note IS NULL OR pg_catalog.char_length(internal_note) <= 4000),
+  internal_note text CHECK (internal_note IS NULL OR pg_catalog.char_length(internal_note) <= 5000),
   updated_at timestamptz NOT NULL DEFAULT pg_catalog.now()
 );
 
@@ -78,7 +190,7 @@ CREATE TABLE private.maintenance_audit_logs (
   event_id uuid NOT NULL REFERENCES private.maintenance_events(id) ON DELETE RESTRICT,
   admin_id uuid NOT NULL DEFAULT auth.uid(),
   action text NOT NULL,
-  reason text NOT NULL CHECK (pg_catalog.char_length(reason) BETWEEN 1 AND 500),
+  reason text NOT NULL CHECK (pg_catalog.char_length(reason) BETWEEN 1 AND 200),
   before_data jsonb,
   after_data jsonb,
   created_at timestamptz NOT NULL DEFAULT pg_catalog.now()
@@ -176,10 +288,12 @@ CREATE POLICY maintenance_idempotency_admin_insert
 -- This is scoped to the newly-created private schema and avoids inheriting broader grants.
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA private FROM PUBLIC, anon, authenticated;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA private FROM PUBLIC, anon, authenticated;
-REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA private FROM PUBLIC, anon, authenticated;
+-- Do NOT reset all private function ACLs: this schema already contains
+-- private.activity_public_leaderboard_rows(), whose existing grants must remain intact.
+-- New maintenance trigger helpers are explicitly revoked below.
 
 -- Internal notes are isolated in an admin-only table, independent of public event-row visibility.
--- Keep private excluded from Data API Exposed schemas as an additional security boundary.
+-- Keep private excluded from Data API Exposed schemas; base-table client DML is revoked regardless.
 GRANT SELECT (code,label,enabled,sort_order) ON private.maintenance_scopes TO anon, authenticated;
 GRANT SELECT (id,title,message,is_global,status,starts_at,ends_at)
   ON private.maintenance_events TO anon;
@@ -188,21 +302,8 @@ GRANT SELECT (event_id,scope_code) ON private.maintenance_event_scopes TO anon;
 GRANT SELECT ON private.maintenance_events, private.maintenance_event_scopes,
   private.maintenance_scopes TO authenticated;
 GRANT SELECT ON private.maintenance_event_private_notes TO authenticated;
-GRANT INSERT (event_id,internal_note)
-  ON private.maintenance_event_private_notes TO authenticated;
-GRANT UPDATE (internal_note,updated_at)
-  ON private.maintenance_event_private_notes TO authenticated;
-GRANT INSERT (title,message,is_global,status,starts_at,ends_at)
-  ON private.maintenance_events TO authenticated;
-GRANT UPDATE (title,message,is_global,status,starts_at,ends_at,version,updated_at)
-  ON private.maintenance_events TO authenticated;
-GRANT INSERT (event_id,scope_code), DELETE ON private.maintenance_event_scopes TO authenticated;
 GRANT SELECT ON private.maintenance_audit_logs TO authenticated;
-GRANT INSERT (event_id,action,reason,before_data,after_data)
-  ON private.maintenance_audit_logs TO authenticated;
 GRANT SELECT ON private.maintenance_idempotency TO authenticated;
-GRANT INSERT (idempotency_key,request_hash,response_json)
-  ON private.maintenance_idempotency TO authenticated;
 
 CREATE FUNCTION private.maintenance_set_updated_at()
 RETURNS trigger
@@ -240,6 +341,73 @@ FOR EACH STATEMENT EXECUTE FUNCTION private.maintenance_reject_audit_mutation();
 
 REVOKE ALL ON FUNCTION private.maintenance_set_updated_at() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.maintenance_reject_audit_mutation() FROM PUBLIC, anon, authenticated;
+
+-- Server-side event-operation gate.
+-- This protects direct PostgREST table writes and SECURITY DEFINER RPC writes alike:
+-- PostgreSQL triggers still execute when a SECURITY DEFINER RPC bypasses RLS.
+CREATE FUNCTION private.maintenance_scope_is_active(p_scope text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM private.maintenance_events e
+     WHERE e.status = 'scheduled'
+       AND e.starts_at <= pg_catalog.now()
+       AND e.ends_at > pg_catalog.now()
+       AND (
+         e.is_global
+         OR EXISTS (
+           SELECT 1
+             FROM private.maintenance_event_scopes es
+            WHERE es.event_id = e.id
+              AND es.scope_code = p_scope
+         )
+       )
+  );
+$$;
+
+CREATE FUNCTION private.maintenance_block_event_operations()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF private.maintenance_scope_is_active('events_competitions') THEN
+    RAISE EXCEPTION USING
+      ERRCODE = 'P0001',
+      MESSAGE = 'MAINTENANCE_ACTIVE',
+      DETAIL = 'events_competitions';
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- These are member-operation records, not competition content. The gate applies
+-- to admins too: admin test-member registration/check-in actions remain blocked.
+-- Admins can still edit competition content in the separate competitions table.
+CREATE TRIGGER maintenance_gate_competition_registrations
+BEFORE INSERT OR UPDATE OR DELETE ON public.competition_registrations
+FOR EACH ROW EXECUTE FUNCTION private.maintenance_block_event_operations();
+
+CREATE TRIGGER maintenance_gate_competition_waitlist
+BEFORE INSERT OR UPDATE OR DELETE ON public.competition_waitlist
+FOR EACH ROW EXECUTE FUNCTION private.maintenance_block_event_operations();
+
+CREATE TRIGGER maintenance_gate_competition_attendance
+BEFORE INSERT OR UPDATE OR DELETE ON public.competition_attendance
+FOR EACH ROW EXECUTE FUNCTION private.maintenance_block_event_operations();
+
+REVOKE ALL ON FUNCTION private.maintenance_scope_is_active(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.maintenance_block_event_operations() FROM PUBLIC, anon, authenticated;
 
 -- Public status: anon reads only current active public fields; admin bypass is informational only.
 CREATE FUNCTION public.maintenance_status_public(p_request jsonb)
@@ -313,10 +481,10 @@ END;
 $$;
 
 -- Admin event list with stable keyset pagination.
-CREATE FUNCTION public.maintenance_admin_list(p_request jsonb)
+CREATE FUNCTION private.maintenance_admin_list_internal(p_request jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
@@ -450,10 +618,10 @@ END;
 $$;
 
 -- Create event: all writes, audit and idempotency are atomic in this function call.
-CREATE FUNCTION public.maintenance_event_create(p_request jsonb)
+CREATE FUNCTION private.maintenance_event_create_internal(p_request jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
@@ -509,8 +677,8 @@ BEGIN
   v_key := (p_request->>'idempotency_key')::uuid;
   IF v_key IS NULL OR v_title IS NULL OR v_title='' OR pg_catalog.char_length(v_title)>200
      OR v_message IS NULL OR v_message='' OR pg_catalog.char_length(v_message)>4000
-     OR (v_note IS NOT NULL AND pg_catalog.char_length(v_note)>4000)
-     OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>500
+     OR (v_note IS NOT NULL AND pg_catalog.char_length(v_note)>5000)
+     OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>200
      OR v_start IS NULL OR v_end IS NULL OR v_start>=v_end
      OR v_status IS NULL OR v_status NOT IN ('draft','scheduled') THEN
     RAISE EXCEPTION USING ERRCODE='22023', MESSAGE='VALIDATION_ERROR';
@@ -593,10 +761,10 @@ END;
 $$;
 
 -- Update event: merges partial input against the stored row before validating final state.
-CREATE FUNCTION public.maintenance_event_update(p_request jsonb)
+CREATE FUNCTION private.maintenance_event_update_internal(p_request jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
@@ -649,7 +817,7 @@ BEGIN
   v_key := (p_request->>'idempotency_key')::uuid;
   v_reason := pg_catalog.btrim(p_request->>'reason');
   IF v_key IS NULL OR p_request->>'event_id' IS NULL OR p_request->>'expected_version' IS NULL
-     OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>500
+     OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>200
      OR (p_request->>'expected_version')::bigint<1 THEN
     RAISE EXCEPTION USING ERRCODE='22023', MESSAGE='VALIDATION_ERROR';
   END IF;
@@ -739,7 +907,7 @@ BEGIN
    WHERE s.code=ANY(v_codes) AND s.enabled;
   IF v_title IS NULL OR v_title='' OR pg_catalog.char_length(v_title)>200
      OR v_message IS NULL OR v_message='' OR pg_catalog.char_length(v_message)>4000
-     OR (v_note IS NOT NULL AND pg_catalog.char_length(v_note)>4000)
+     OR (v_note IS NOT NULL AND pg_catalog.char_length(v_note)>5000)
      OR v_start>=v_end OR v_code_count<>pg_catalog.cardinality(v_codes)
      OR (v_global AND pg_catalog.cardinality(v_codes)<>0)
      OR (NOT v_global AND pg_catalog.cardinality(v_codes)=0) THEN
@@ -801,10 +969,10 @@ END;
 $$;
 
 -- Lifecycle action: schedule, cancel, complete.
-CREATE FUNCTION public.maintenance_event_action(p_request jsonb)
+CREATE FUNCTION private.maintenance_event_action_internal(p_request jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
@@ -841,7 +1009,7 @@ BEGIN
   v_reason := pg_catalog.btrim(p_request->>'reason');
   v_action := p_request->>'action';
   IF v_key IS NULL OR p_request->>'event_id' IS NULL OR p_request->>'expected_version' IS NULL
-     OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>500
+     OR v_reason IS NULL OR v_reason='' OR pg_catalog.char_length(v_reason)>200
      OR (p_request->>'expected_version')::bigint<1
      OR v_action IS NULL OR v_action NOT IN ('schedule','cancel','complete') THEN
     RAISE EXCEPTION USING ERRCODE='22023', MESSAGE='VALIDATION_ERROR';
@@ -928,6 +1096,50 @@ EXCEPTION
 END;
 $$;
 
+
+-- Public invoker wrapper: the validated implementation is isolated in private.
+CREATE FUNCTION public.maintenance_admin_list(p_request jsonb)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT private.maintenance_admin_list_internal(p_request);
+$$;
+
+
+-- Public invoker wrapper: the validated implementation is isolated in private.
+CREATE FUNCTION public.maintenance_event_create(p_request jsonb)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT private.maintenance_event_create_internal(p_request);
+$$;
+
+
+-- Public invoker wrapper: the validated implementation is isolated in private.
+CREATE FUNCTION public.maintenance_event_update(p_request jsonb)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT private.maintenance_event_update_internal(p_request);
+$$;
+
+
+-- Public invoker wrapper: the validated implementation is isolated in private.
+CREATE FUNCTION public.maintenance_event_action(p_request jsonb)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT private.maintenance_event_action_internal(p_request);
+$$;
+
 -- RPC ACLs: revoke PostgreSQL's default PUBLIC EXECUTE first.
 REVOKE ALL ON FUNCTION public.maintenance_status_public(jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.maintenance_admin_list(jsonb) FROM PUBLIC, anon;
@@ -940,7 +1152,21 @@ GRANT EXECUTE ON FUNCTION public.maintenance_event_create(jsonb) TO authenticate
 GRANT EXECUTE ON FUNCTION public.maintenance_event_update(jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.maintenance_event_action(jsonb) TO authenticated;
 
+-- Privileged implementations stay in the non-exposed private schema. Every
+-- implementation checks auth.uid() and public.is_admin() before processing input.
+-- Base tables intentionally grant no direct INSERT, UPDATE, or DELETE to clients.
+REVOKE ALL ON FUNCTION private.maintenance_admin_list_internal(jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.maintenance_event_create_internal(jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.maintenance_event_update_internal(jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.maintenance_event_action_internal(jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.maintenance_admin_list_internal(jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION private.maintenance_event_create_internal(jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION private.maintenance_event_update_internal(jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION private.maintenance_event_action_internal(jsonb) TO authenticated;
+
 COMMENT ON SCHEMA private IS 'Maintenance data schema; keep excluded from Supabase Data API exposed schemas.';
-COMMENT ON TABLE private.maintenance_events IS 'Draft schema proposal only; public event fields; all writes should use SECURITY INVOKER RPCs.';
+COMMENT ON TABLE private.maintenance_events IS 'Draft schema proposal only; public event fields; writes use validated private SECURITY DEFINER implementations via public SECURITY INVOKER wrappers.';
 COMMENT ON TABLE private.maintenance_event_private_notes IS 'Admin-only internal notes, separated from publicly visible maintenance event rows.';
 COMMENT ON TABLE private.maintenance_audit_logs IS 'Append-only audit trail; row mutation and TRUNCATE are blocked by triggers.';
+
+COMMIT;
