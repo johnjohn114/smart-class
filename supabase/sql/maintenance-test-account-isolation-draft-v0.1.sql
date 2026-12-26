@@ -296,7 +296,7 @@ LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $function$
 DECLARE
   v_actor uuid := auth.uid();
   v_competitions jsonb;
@@ -333,7 +333,7 @@ BEGIN
     'data', pg_catalog.jsonb_build_object('competitions', v_competitions)
   );
 END;
-$;
+$function$;
 
 CREATE FUNCTION private.maintenance_test_register_internal(p_competition_id uuid)
 RETURNS jsonb
