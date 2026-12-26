@@ -116,6 +116,8 @@ SET ROLE authenticated;
 DO $test_account_flow$
 DECLARE
   access_result jsonb;
+  list_result jsonb;
+  listed_count integer;
   first_test_id uuid := current_setting('test.registration_competition_id')::uuid;
   second_test_id uuid := current_setting('test.waitlist_competition_id')::uuid;
   reg_result jsonb;
@@ -129,6 +131,17 @@ BEGIN
   IF access_result #>> '{data,allowed}' IS DISTINCT FROM 'true'
      OR access_result #>> '{data,role}' IS DISTINCT FROM 'test_account' THEN
     RAISE EXCEPTION 'designated test account should be allowed in maintenance test area';
+  END IF;
+
+  list_result := public.maintenance_test_competitions_list();
+  IF list_result->>'ok' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'designated test account could not list isolated competitions';
+  END IF;
+  SELECT count(*) INTO listed_count
+    FROM pg_catalog.jsonb_array_elements(list_result #> '{data,competitions}') AS item
+   WHERE item->>'competition_id' IN (first_test_id::text, second_test_id::text);
+  IF listed_count <> 2 THEN
+    RAISE EXCEPTION 'test competition list did not return both admin-created fixtures';
   END IF;
 
   reg_result := public.maintenance_test_register(first_test_id);
@@ -177,6 +190,11 @@ BEGIN
     RAISE EXCEPTION 'ordinary visitor unexpectedly registered';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  BEGIN
+    PERFORM public.maintenance_test_competitions_list();
+    RAISE EXCEPTION 'ordinary visitor unexpectedly listed test competitions';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 END
 $ordinary_visitor_denied$;
 RESET ROLE;
@@ -213,6 +231,11 @@ BEGIN
     RAISE EXCEPTION 'disabled designated account unexpectedly registered';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  BEGIN
+    PERFORM public.maintenance_test_competitions_list();
+    RAISE EXCEPTION 'disabled designated account unexpectedly listed test competitions';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 END
 $disabled_test_account_denied$;
 RESET ROLE;
@@ -236,7 +259,9 @@ RESET ROLE;
 -- No client role has direct write access to the private test data tables.
 DO $private_table_acl$
 BEGIN
-  IF has_table_privilege('authenticated','private.maintenance_test_registrations','INSERT')
+  IF has_function_privilege('anon','public.maintenance_test_competitions_list()','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.maintenance_test_competitions_list()','EXECUTE')
+     OR has_table_privilege('authenticated','private.maintenance_test_registrations','INSERT')
      OR has_table_privilege('authenticated','private.maintenance_test_waitlist','INSERT')
      OR has_table_privilege('authenticated','private.maintenance_test_attendance','INSERT')
      OR has_table_privilege('anon','private.maintenance_test_registrations','SELECT') THEN
