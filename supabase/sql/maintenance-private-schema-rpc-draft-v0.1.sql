@@ -351,7 +351,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
   SELECT EXISTS (
     SELECT 1
       FROM private.maintenance_events e
@@ -368,14 +368,14 @@ AS $
          )
        )
   );
-$;
+$$;
 
 CREATE FUNCTION private.maintenance_block_event_operations()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 BEGIN
   IF private.maintenance_scope_is_active('events_competitions') THEN
     RAISE EXCEPTION USING
@@ -389,7 +389,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 -- These are member-operation records, not competition content. The gate applies
 -- to admins too: admin test-member registration/check-in actions remain blocked.
