@@ -40,7 +40,7 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
         self.assertIn("a schema-specific", self.sql)
         self.assertIn("global default grants EXECUTE on new functions to PUBLIC", self.sql)
         private_functions = re.findall(
-            r"CREATE FUNCTION private\\.([a-z0-9_]+)\\s*\\(",
+            r"CREATE FUNCTION private\.([a-z0-9_]+)\s*\(",
             self.sql,
             re.I,
         )
@@ -48,7 +48,7 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
             with self.subTest(private_function=function_name):
                 self.assertRegex(
                     self.sql,
-                    rf"REVOKE ALL ON FUNCTION private\\.{function_name}\\(",
+                    rf"REVOKE ALL ON FUNCTION private\.{function_name}\(",
                 )
 
     def test_every_private_table_has_rls(self):
