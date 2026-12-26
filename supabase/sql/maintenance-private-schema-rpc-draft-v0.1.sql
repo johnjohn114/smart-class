@@ -17,6 +17,13 @@ BEGIN
   IF pg_catalog.to_regprocedure('public.is_admin()') IS NULL THEN
     RAISE EXCEPTION 'PRECONDITION_FAILED: public.is_admin() is required';
   END IF;
+  -- These are the write tables used by member-facing event operations.
+  -- Fail closed rather than silently installing a maintenance gate on only a subset.
+  IF pg_catalog.to_regclass('public.competition_registrations') IS NULL
+     OR pg_catalog.to_regclass('public.competition_waitlist') IS NULL
+     OR pg_catalog.to_regclass('public.competition_attendance') IS NULL THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: event registration, waitlist, and attendance tables are required';
+  END IF;
   IF EXISTS (
     SELECT 1 FROM pg_catalog.pg_namespace n
     WHERE n.nspname = 'private'
@@ -334,6 +341,73 @@ FOR EACH STATEMENT EXECUTE FUNCTION private.maintenance_reject_audit_mutation();
 
 REVOKE ALL ON FUNCTION private.maintenance_set_updated_at() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.maintenance_reject_audit_mutation() FROM PUBLIC, anon, authenticated;
+
+-- Server-side event-operation gate.
+-- This protects direct PostgREST table writes and SECURITY DEFINER RPC writes alike:
+-- PostgreSQL triggers still execute when a SECURITY DEFINER RPC bypasses RLS.
+CREATE FUNCTION private.maintenance_scope_is_active(p_scope text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $
+  SELECT EXISTS (
+    SELECT 1
+      FROM private.maintenance_events e
+     WHERE e.status = 'scheduled'
+       AND e.starts_at <= pg_catalog.now()
+       AND e.ends_at > pg_catalog.now()
+       AND (
+         e.is_global
+         OR EXISTS (
+           SELECT 1
+             FROM private.maintenance_event_scopes es
+            WHERE es.event_id = e.id
+              AND es.scope_code = p_scope
+         )
+       )
+  );
+$;
+
+CREATE FUNCTION private.maintenance_block_event_operations()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $
+BEGIN
+  IF private.maintenance_scope_is_active('events_competitions') THEN
+    RAISE EXCEPTION USING
+      ERRCODE = 'P0001',
+      MESSAGE = 'MAINTENANCE_ACTIVE',
+      DETAIL = 'events_competitions';
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+-- These are member-operation records, not competition content. The gate applies
+-- to admins too: admin test-member registration/check-in actions remain blocked.
+-- Admins can still edit competition content in the separate competitions table.
+CREATE TRIGGER maintenance_gate_competition_registrations
+BEFORE INSERT OR UPDATE OR DELETE ON public.competition_registrations
+FOR EACH ROW EXECUTE FUNCTION private.maintenance_block_event_operations();
+
+CREATE TRIGGER maintenance_gate_competition_waitlist
+BEFORE INSERT OR UPDATE OR DELETE ON public.competition_waitlist
+FOR EACH ROW EXECUTE FUNCTION private.maintenance_block_event_operations();
+
+CREATE TRIGGER maintenance_gate_competition_attendance
+BEFORE INSERT OR UPDATE OR DELETE ON public.competition_attendance
+FOR EACH ROW EXECUTE FUNCTION private.maintenance_block_event_operations();
+
+REVOKE ALL ON FUNCTION private.maintenance_scope_is_active(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.maintenance_block_event_operations() FROM PUBLIC, anon, authenticated;
 
 -- Public status: anon reads only current active public fields; admin bypass is informational only.
 CREATE FUNCTION public.maintenance_status_public(p_request jsonb)
