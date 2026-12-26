@@ -50,12 +50,20 @@ GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
 -- Recreate the existing production leaderboard helper in this isolated database.
 -- The maintenance draft must preserve this function and its anon/authenticated EXECUTE grants.
 CREATE TABLE public.profiles (id uuid PRIMARY KEY, nickname text);
+CREATE TABLE public.competition_registrations (id uuid PRIMARY KEY);
+CREATE TABLE public.competition_waitlist (id uuid PRIMARY KEY);
 CREATE TABLE public.competition_attendance (
+  id uuid PRIMARY KEY,
   user_id uuid NOT NULL,
   status text,
   points_awarded integer,
   completion_points_awarded integer
 );
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  public.competition_registrations,
+  public.competition_waitlist,
+  public.competition_attendance
+TO authenticated;
 CREATE SCHEMA private AUTHORIZATION postgres;
 CREATE FUNCTION private.activity_public_leaderboard_rows()
 RETURNS TABLE(nickname text, attended_count integer, activity_points integer)
@@ -338,6 +346,72 @@ BEGIN
   END IF;
 END
 $$;
+RESET ROLE;
+
+-- Inactive event scope permits normal writes before a maintenance window.
+SET ROLE authenticated;
+INSERT INTO public.competition_registrations(id)
+VALUES ('10000000-0000-4000-8000-000000000001');
+INSERT INTO public.competition_waitlist(id)
+VALUES ('10000000-0000-4000-8000-000000000002');
+INSERT INTO public.competition_attendance(id,user_id)
+VALUES ('10000000-0000-4000-8000-000000000003',
+        '00000000-0000-4000-8000-000000000002');
+RESET ROLE;
+
+-- The event scope is active now. All three event-operation tables must reject
+-- direct writes, including when the caller is an admin test identity.
+SET ROLE authenticated;
+DO $event_gate$
+DECLARE
+  operation text;
+  table_name text;
+  blocked boolean;
+  table_names text[] := ARRAY[
+    'competition_registrations',
+    'competition_waitlist',
+    'competition_attendance'
+  ];
+BEGIN
+  FOREACH table_name IN ARRAY table_names LOOP
+    FOREACH operation IN ARRAY ARRAY['INSERT','UPDATE','DELETE'] LOOP
+      blocked := false;
+      BEGIN
+        IF operation = 'INSERT' THEN
+          EXECUTE pg_catalog.format(
+            'INSERT INTO public.%I(id) VALUES ($1)',
+            table_name
+          ) USING pg_catalog.gen_random_uuid();
+        ELSIF operation = 'UPDATE' THEN
+          EXECUTE pg_catalog.format(
+            'UPDATE public.%I SET id = id WHERE id = $1',
+            table_name
+          ) USING CASE table_name
+            WHEN 'competition_registrations' THEN '10000000-0000-4000-8000-000000000001'::uuid
+            WHEN 'competition_waitlist' THEN '10000000-0000-4000-8000-000000000002'::uuid
+            ELSE '10000000-0000-4000-8000-000000000003'::uuid
+          END;
+        ELSE
+          EXECUTE pg_catalog.format(
+            'DELETE FROM public.%I WHERE id = $1',
+            table_name
+          ) USING CASE table_name
+            WHEN 'competition_registrations' THEN '10000000-0000-4000-8000-000000000001'::uuid
+            WHEN 'competition_waitlist' THEN '10000000-0000-4000-8000-000000000002'::uuid
+            ELSE '10000000-0000-4000-8000-000000000003'::uuid
+          END;
+        END IF;
+      EXCEPTION WHEN SQLSTATE 'P0001' THEN
+        blocked := SQLERRM = 'MAINTENANCE_ACTIVE';
+      END;
+      IF NOT blocked THEN
+        RAISE EXCEPTION 'FAIL: % was not blocked for % during event maintenance',
+          operation, table_name;
+      END IF;
+    END LOOP;
+  END LOOP;
+END
+$event_gate$;
 RESET ROLE;
 
 -- Anonymous public visibility is limited to the active event. The private note
