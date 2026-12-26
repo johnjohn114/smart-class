@@ -71,8 +71,19 @@ SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001'
 SET ROLE authenticated;
 SELECT public.maintenance_test_account_set('00000000-0000-4000-8000-000000000002');
 
--- Admin creates an isolated test event fixture.
-SELECT public.maintenance_test_competition_create('isolated test competition');
+-- Admin creates two isolated test fixtures and passes only their opaque IDs
+-- to later simulated requests through test-session settings.
+DO $test_fixture_create$
+DECLARE
+  first_result jsonb;
+  second_result jsonb;
+BEGIN
+  first_result := public.maintenance_test_competition_create('isolated test competition');
+  second_result := public.maintenance_test_competition_create('isolated waitlist competition');
+  PERFORM set_config('test.registration_competition_id', first_result #>> '{data,competition_id}', false);
+  PERFORM set_config('test.waitlist_competition_id', second_result #>> '{data,competition_id}', false);
+END
+$test_fixture_create$;
 RESET ROLE;
 
 -- Start event maintenance in a local scope. Production event records are now blocked.
@@ -105,8 +116,8 @@ SET ROLE authenticated;
 DO $test_account_flow$
 DECLARE
   access_result jsonb;
-  first_test_id uuid;
-  second_test_id uuid;
+  first_test_id uuid := current_setting('test.registration_competition_id')::uuid;
+  second_test_id uuid := current_setting('test.waitlist_competition_id')::uuid;
   reg_result jsonb;
   wait_result jsonb;
   checkin_result jsonb;
@@ -119,11 +130,6 @@ BEGIN
      OR access_result #>> '{data,role}' IS DISTINCT FROM 'test_account' THEN
     RAISE EXCEPTION 'designated test account should be allowed in maintenance test area';
   END IF;
-
-  SELECT id INTO first_test_id FROM private.maintenance_test_competitions LIMIT 1;
-  INSERT INTO private.maintenance_test_competitions(title,created_by)
-  VALUES('waitlist test fixture','00000000-0000-4000-8000-000000000001')
-  RETURNING id INTO second_test_id;
 
   reg_result := public.maintenance_test_register(first_test_id);
   wait_result := public.maintenance_test_join_waitlist(second_test_id);
