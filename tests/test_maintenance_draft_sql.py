@@ -37,7 +37,19 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
             r"ALTER DEFAULT PRIVILEGES FOR ROLE postgres\s+REVOKE EXECUTE ON FUNCTIONS",
         )
         self.assertIn("Do not change postgres global default privileges here.", self.sql)
-        self.assertIn("ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private", self.sql)
+        self.assertIn("a schema-specific", self.sql)
+        self.assertIn("global default grants EXECUTE on new functions to PUBLIC", self.sql)
+        private_functions = re.findall(
+            r"CREATE FUNCTION private\\.([a-z0-9_]+)\\s*\\(",
+            self.sql,
+            re.I,
+        )
+        for function_name in private_functions:
+            with self.subTest(private_function=function_name):
+                self.assertRegex(
+                    self.sql,
+                    rf"REVOKE ALL ON FUNCTION private\\.{function_name}\\(",
+                )
 
     def test_every_private_table_has_rls(self):
         for table in TABLES:
