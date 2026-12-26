@@ -290,12 +290,57 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION private.maintenance_test_competitions_list_internal()
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $
+DECLARE
+  v_actor uuid := auth.uid();
+  v_competitions jsonb;
+BEGIN
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='FORBIDDEN';
+  END IF;
+
+  IF NOT public.is_admin()
+     AND NOT (
+       private.maintenance_test_is_designated_account(v_actor)
+       AND private.maintenance_scope_is_active('events_competitions')
+     ) THEN
+    RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='TEST_ACCOUNT_ONLY';
+  END IF;
+
+  SELECT COALESCE(
+    pg_catalog.jsonb_agg(
+      pg_catalog.jsonb_build_object(
+        'competition_id', c.id,
+        'title', c.title,
+        'is_open', c.is_open,
+        'created_at', c.created_at
+      )
+      ORDER BY c.created_at DESC, c.id
+    ),
+    '[]'::jsonb
+  )
+  INTO v_competitions
+  FROM private.maintenance_test_competitions c;
+
+  RETURN pg_catalog.jsonb_build_object(
+    'ok', true,
+    'data', pg_catalog.jsonb_build_object('competitions', v_competitions)
+  );
+END;
+$;
+
 CREATE FUNCTION private.maintenance_test_register_internal(p_competition_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $$
+AS $
 DECLARE
   v_actor uuid := private.maintenance_test_assert_member();
   v_id uuid;
@@ -398,7 +443,11 @@ AS $$ SELECT private.maintenance_test_account_revoke_internal(); $$;
 
 CREATE FUNCTION public.maintenance_test_competition_create(p_title text)
 RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = ''
-AS $$ SELECT private.maintenance_test_competition_create_internal(p_title); $$;
+AS $ SELECT private.maintenance_test_competition_create_internal(p_title); $;
+
+CREATE FUNCTION public.maintenance_test_competitions_list()
+RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = ''
+AS $ SELECT private.maintenance_test_competitions_list_internal(); $;
 
 CREATE FUNCTION public.maintenance_test_register(p_competition_id uuid)
 RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = ''
@@ -418,6 +467,7 @@ REVOKE ALL ON FUNCTION private.maintenance_test_access_internal() FROM PUBLIC, a
 REVOKE ALL ON FUNCTION private.maintenance_test_account_set_internal(uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.maintenance_test_account_revoke_internal() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.maintenance_test_competition_create_internal(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.maintenance_test_competitions_list_internal() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.maintenance_test_register_internal(uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.maintenance_test_join_waitlist_internal(uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.maintenance_test_checkin_internal(uuid) FROM PUBLIC, anon, authenticated;
@@ -426,6 +476,7 @@ REVOKE ALL ON FUNCTION public.maintenance_test_access() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.maintenance_test_account_set(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.maintenance_test_account_revoke() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.maintenance_test_competition_create(text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.maintenance_test_competitions_list() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.maintenance_test_register(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.maintenance_test_join_waitlist(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.maintenance_test_checkin(uuid) FROM PUBLIC, anon;
@@ -434,6 +485,7 @@ GRANT EXECUTE ON FUNCTION private.maintenance_test_access_internal() TO authenti
 GRANT EXECUTE ON FUNCTION private.maintenance_test_account_set_internal(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.maintenance_test_account_revoke_internal() TO authenticated;
 GRANT EXECUTE ON FUNCTION private.maintenance_test_competition_create_internal(text) TO authenticated;
+GRANT EXECUTE ON FUNCTION private.maintenance_test_competitions_list_internal() TO authenticated;
 GRANT EXECUTE ON FUNCTION private.maintenance_test_register_internal(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.maintenance_test_join_waitlist_internal(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.maintenance_test_checkin_internal(uuid) TO authenticated;
@@ -442,6 +494,7 @@ GRANT EXECUTE ON FUNCTION public.maintenance_test_access() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.maintenance_test_account_set(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.maintenance_test_account_revoke() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.maintenance_test_competition_create(text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.maintenance_test_competitions_list() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.maintenance_test_register(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.maintenance_test_join_waitlist(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.maintenance_test_checkin(uuid) TO authenticated;
