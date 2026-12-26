@@ -27,6 +27,9 @@ on:
       - "tests/test_growth_reward_admin_null_guard.py"
       - "tests/test_verify_maintenance_sql_draft.py"
       - "tests/test_maintenance_draft_sql.py"
+      - "tests/test_maintenance_test_account_isolation_sql.py"
+      - "supabase/tests/sql/maintenance-test-account-isolation.test.sql"
+      - "supabase/sql/maintenance-test-account-isolation-draft-v0.1.sql"
       - "scripts/verify_maintenance_sql_draft.py"
       - "tests/test_activity_leaderboard_privacy.py"
       - "tests/test_supabase_api_schema_exposure.py"
@@ -153,6 +156,9 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_verify_maintenance_sql_draft.py'
       - name: Test maintenance draft SQL contract
         run: python -m unittest discover -s tests -p 'test_maintenance_draft_sql.py'
+
+      - name: Test maintenance test-account isolation SQL contract
+        run: python -m unittest discover -s tests -p 'test_maintenance_test_account_isolation_sql.py' -v
 
   maintenance-gotrue-postgrest-integration:
     name: GoTrue-issued JWT and PostgREST integration
