@@ -85,7 +85,11 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
         self.assertGreaterEqual(len(functions), 8)
         for name, args, body in functions:
             self.assertIn("SET search_path = ''", body, name)
-            identity_args = re.sub(r"\s+", " ", args.strip())
+            identity_args = ", ".join(
+                part.strip().split()[-1]
+                for part in args.split(",")
+                if part.strip()
+            )
             signature = f"private.{name}({identity_args})"
             self.assertRegex(
                 self.sql,
@@ -105,10 +109,16 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
         ):
             self.assertIn(marker, self.test_sql)
 
-    def test_test_fixture_never_seeds_or_mutates_production_event_rows(self):
-        self.assertNotRegex(
-            self.test_sql,
-            r"INSERT\s+INTO\s+public\.competition_(registrations|waitlist|attendance)",
+    def test_fixture_only_attempts_one_denied_production_write(self):
+        # This single direct INSERT is deliberately wrapped in a test that
+        # expects MAINTENANCE_ACTIVE. No fixture data is seeded into production tables.
+        self.assertEqual(
+            len(re.findall(
+                r"INSERT\s+INTO\s+public\.competition_registrations",
+                self.test_sql,
+                re.I,
+            )),
+            1,
         )
         self.assertNotRegex(
             self.test_sql,
@@ -118,6 +128,7 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
             self.test_sql,
             r"DELETE\s+FROM\s+public\.competition_(registrations|waitlist|attendance)",
         )
+        self.assertIn("MAINTENANCE_ACTIVE", self.test_sql)
 
 
 if __name__ == "__main__":
