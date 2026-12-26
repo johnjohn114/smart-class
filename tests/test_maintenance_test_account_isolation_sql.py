@@ -86,7 +86,7 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
         for name, args, body in functions:
             self.assertIn("SET search_path = ''", body, name)
             identity_args = ", ".join(
-                part.strip().split()[-1]
+                part.strip().split()[0]
                 for part in args.split(",")
                 if part.strip()
             )
