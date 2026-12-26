@@ -146,14 +146,23 @@ BEGIN
   IF production_reg_count<>0 OR production_wait_count<>0 OR production_attendance_count<>0 THEN
     RAISE EXCEPTION 'test-only flow modified production event tables';
   END IF;
-  IF (SELECT count(*) FROM private.maintenance_test_registrations WHERE user_id=auth.uid())<>1
-     OR (SELECT count(*) FROM private.maintenance_test_waitlist WHERE user_id=auth.uid())<>1
-     OR (SELECT count(*) FROM private.maintenance_test_attendance WHERE user_id=auth.uid())<>1 THEN
-    RAISE EXCEPTION 'isolated test records were not created as expected';
-  END IF;
 END
 $test_account_flow$;
 RESET ROLE;
+
+-- Verify isolated records as the database owner, not through client table grants.
+DO $isolated_rows_verified$
+BEGIN
+  IF (SELECT count(*) FROM private.maintenance_test_registrations
+       WHERE user_id='00000000-0000-4000-8000-000000000002')<>1
+     OR (SELECT count(*) FROM private.maintenance_test_waitlist
+       WHERE user_id='00000000-0000-4000-8000-000000000002')<>1
+     OR (SELECT count(*) FROM private.maintenance_test_attendance
+       WHERE user_id='00000000-0000-4000-8000-000000000002')<>1 THEN
+    RAISE EXCEPTION 'isolated test records were not created as expected';
+  END IF;
+END
+$isolated_rows_verified$;
 
 -- Ordinary visitor and ordinary member are denied, even while maintenance is active.
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
@@ -164,7 +173,7 @@ BEGIN
     RAISE EXCEPTION 'ordinary visitor was allowed into test area';
   END IF;
   BEGIN
-    PERFORM public.maintenance_test_register((SELECT id FROM private.maintenance_test_competitions LIMIT 1));
+    PERFORM public.maintenance_test_register(current_setting('test.registration_competition_id')::uuid);
     RAISE EXCEPTION 'ordinary visitor unexpectedly registered';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
