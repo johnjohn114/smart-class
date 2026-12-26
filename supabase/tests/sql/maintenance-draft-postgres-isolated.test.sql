@@ -272,6 +272,17 @@ END
 $$;
 RESET ROLE;
 
+-- Inactive event scope permits normal writes before a maintenance window.
+SET ROLE authenticated;
+INSERT INTO public.competition_registrations(id)
+VALUES ('10000000-0000-4000-8000-000000000001');
+INSERT INTO public.competition_waitlist(id)
+VALUES ('10000000-0000-4000-8000-000000000002');
+INSERT INTO public.competition_attendance(id,user_id)
+VALUES ('10000000-0000-4000-8000-000000000003',
+        '00000000-0000-4000-8000-000000000002');
+RESET ROLE;
+
 -- Create one active global event as the test admin. The same idempotency request
 -- must return the original response and must not create a duplicate row.
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', false);
@@ -346,17 +357,6 @@ BEGIN
   END IF;
 END
 $$;
-RESET ROLE;
-
--- Inactive event scope permits normal writes before a maintenance window.
-SET ROLE authenticated;
-INSERT INTO public.competition_registrations(id)
-VALUES ('10000000-0000-4000-8000-000000000001');
-INSERT INTO public.competition_waitlist(id)
-VALUES ('10000000-0000-4000-8000-000000000002');
-INSERT INTO public.competition_attendance(id,user_id)
-VALUES ('10000000-0000-4000-8000-000000000003',
-        '00000000-0000-4000-8000-000000000002');
 RESET ROLE;
 
 -- The event scope is active now. All three event-operation tables must reject
