@@ -110,3 +110,22 @@ A green CI run on the resulting commit is still required. CI does not authorize 
 - PR #74 was not merged.
 
 **Release status: blocked pending migration reconciliation and full feature-gate implementation.**
+
+
+## 7. CI finding and correction — 2026-12-26
+
+The first CI run after removing the global default ACL change failed only in the second isolated PostgreSQL fixture. The first isolated RPC/RLS fixture, GoTrue/PostgREST integration, Deno checks, and App Releases integration passed.
+
+Failure:
+`FAIL: a future private function inherits client EXECUTE privileges`
+
+Root cause: PostgreSQL grants EXECUTE on newly-created functions to `PUBLIC` by default. A schema-specific `ALTER DEFAULT PRIVILEGES ... REVOKE EXECUTE ... IN SCHEMA private` cannot subtract a privilege granted by the global built-in default. The previous test incorrectly assumed it could.
+
+Correction made branch-only:
+- Clarified the SQL draft comments: schema-scoped default revokes do not cancel the built-in global PUBLIC EXECUTE default.
+- Kept the schema-scoped default ACL statement for explicit role defaults.
+- Changed the isolated SQL test to prove the default PUBLIC EXECUTE is present, then explicitly revoke it and verify that anon/authenticated no longer have EXECUTE.
+- Strengthened the Python contract test so every `CREATE FUNCTION private.*` definition in the draft must have a matching explicit `REVOKE ALL ON FUNCTION private.*`.
+- No global default privileges were restored.
+
+A new CI run is required to validate these changes. This remains a disposable test-only finding; no Production change was made.
