@@ -383,6 +383,10 @@ jobs:
           psql postgresql://postgres:postgres@localhost:5432/maintenance_draft_test \
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/maintenance-draft-postgres-isolated.test.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE maintenance_test_account_isolation"
+          psql postgresql://postgres:postgres@localhost:5432/maintenance_test_account_isolation \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/maintenance-test-account-isolation.test.sql
 
       - name: Run growth function authorization regression tests
         env:
