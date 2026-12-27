@@ -28,7 +28,11 @@
     <p class="sub">此專區只允許管理員及管理員指定的單一測試訪客帳號使用。測試報名、候補及簽到只寫入隔離測試資料，不會修改正式競賽資料。</p>
     <div id="maintenanceTestStatus" class="maintenanceTestStatus" role="status" aria-live="polite">正在確認登入與測試權限…</div>
     <section id="maintenanceTestAdmin" class="maintenanceTestPanel maintenanceTestHidden">
-      <h2>管理員：建立測試競賽</h2>
+      <h2>管理員：指定既有測試帳號</h2>
+      <p class="sub">系統會在資料庫確認唯一一個暱稱為 test、仍啟用且角色為訪客的帳號，不需要在前端輸入帳號 ID。</p>
+      <div class="maintenanceTestForm"><button id="maintenanceTestDesignate" type="button">指定既有測試帳號</button></div>
+      <hr>
+            <h2>管理員：建立測試競賽</h2>
       <div class="maintenanceTestForm">
         <input id="maintenanceTestTitle" maxlength="200" placeholder="測試競賽名稱" aria-label="測試競賽名稱">
         <button id="maintenanceTestCreate" type="button">建立測試競賽</button>
