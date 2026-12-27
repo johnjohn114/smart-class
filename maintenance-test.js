@@ -6,6 +6,7 @@
     access: 'maintenance_test_access',
     list: 'maintenance_test_competitions_list',
     create: 'maintenance_test_competition_create',
+    designate: 'maintenance_test_account_designate_confirmed',
     register: 'maintenance_test_register',
     waitlist: 'maintenance_test_join_waitlist',
     checkin: 'maintenance_test_checkin'
@@ -143,6 +144,19 @@
       setStatus(error.message || '無法確認測試權限；為安全起見，已停止載入測試功能。', 'error');
     }
   }
+
+  $('maintenanceTestDesignate').addEventListener('click', async () => {
+    const control = $('maintenanceTestDesignate');
+    control.disabled = true;
+    try {
+      await rpc(RPCS.designate);
+      setStatus('已指定既有測試訪客帳號。只有該帳號可進入測試會員流程。', 'success');
+    } catch (error) {
+      setStatus(error.message || '指定測試帳號失敗。', 'error');
+    } finally {
+      control.disabled = false;
+    }
+  });
 
   $('maintenanceTestCreate').addEventListener('click', async () => {
     const title = $('maintenanceTestTitle').value.trim();
