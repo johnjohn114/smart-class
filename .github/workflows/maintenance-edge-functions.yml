@@ -30,6 +30,7 @@ on:
       - "tests/test_verify_maintenance_sql_draft.py"
       - "tests/test_maintenance_draft_sql.py"
       - "tests/test_maintenance_test_account_isolation_sql.py"
+      - "tests/test_maintenance_operation_rpc_guards.py"
       - "supabase/tests/sql/maintenance-test-account-isolation.test.sql"
       - "supabase/sql/maintenance-test-account-isolation-draft-v0.1.sql"
       - "scripts/verify_maintenance_sql_draft.py"
@@ -161,6 +162,9 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_verify_maintenance_sql_draft.py'
       - name: Test maintenance draft SQL contract
         run: python -m unittest discover -s tests -p 'test_maintenance_draft_sql.py'
+
+      - name: Test maintenance operation RPC guard contracts
+        run: python -m unittest discover -s tests -p 'test_maintenance_operation_rpc_guards.py' -v
 
       - name: Test maintenance test-account isolation SQL contract
         run: python -m unittest discover -s tests -p 'test_maintenance_test_account_isolation_sql.py' -v
