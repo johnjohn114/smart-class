@@ -38,6 +38,13 @@ The test account may create or modify only its own test-member records. Administ
 - Wired `supabase/tests/sql/maintenance-test-account-isolation.test.sql` into the disposable PostgreSQL CI job using a separate database, after the base maintenance RPC integration test. This executes both SQL drafts in the test harness; it does not apply them to Production.
 - The first CI execution exposed malformed dollar quoting in the new SQL function/wrapper. The delimiters were corrected on the branch. The next run must pass before this work can be considered verified.
 
+## Follow-up implementation — admin designation and page wiring
+
+- Added `public.maintenance_test_account_designate_confirmed()`. It is callable only by an authenticated database-confirmed administrator and designates the single active visitor whose normalized nickname is `test`. The target UUID is resolved inside the database and is never entered into the browser or committed to source control.
+- Added an administrator control on `maintenance-test.html` to invoke that designation RPC. The existing explicit UUID setter remains a database function, but the page does not accept arbitrary user IDs.
+- The SQL CI fixture now invokes the same no-argument designation RPC used by the page, rather than bypassing it with a hardcoded UUID. This makes the fixture exercise the actual designation path.
+- The direct test page is included in workflow path filters and JavaScript syntax checks.
+
 ## Required tests before this can be called complete
 
 - The designated active test account can enter the test area.
