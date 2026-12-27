@@ -101,7 +101,7 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
             "ordinary_visitor_denied",
             "ordinary_member_denied",
             "disabled_test_account_denied",
-            "production_write_stays_blocked",
+            "production_admin_management_exception",
             "production event tables",
             "maintenance_test_registrations",
             "maintenance_test_waitlist",
