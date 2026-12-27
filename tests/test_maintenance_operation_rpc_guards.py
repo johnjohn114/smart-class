@@ -67,7 +67,7 @@ class MaintenanceOperationRpcGuardTests(unittest.TestCase):
                 begin = re.search(r"\bBEGIN\b", definition, re.IGNORECASE)
                 self.assertIsNotNone(begin)
                 dml = re.search(
-                    r"\b(?:INSERT\s+INTO|UPDATE\s+(?:public\.)?|DELETE\s+FROM)\b",
+                    r"\b(?:INSERT\s+INTO|UPDATE\s+(?:public\.)?|DELETE\s+FROM|RETURN\s+public\.award_growth_points)\b",
                     definition[begin.end():],
                     re.IGNORECASE,
                 )
@@ -87,7 +87,7 @@ class MaintenanceOperationRpcGuardTests(unittest.TestCase):
                 begin = re.search(r"\bBEGIN\b", definition, re.IGNORECASE)
                 self.assertIsNotNone(begin)
                 first_dml = re.search(
-                    r"\b(?:INSERT\s+INTO|UPDATE\s+(?:public\.)?|DELETE\s+FROM)\b",
+                    r"\b(?:INSERT\s+INTO|UPDATE\s+(?:public\.)?|DELETE\s+FROM|RETURN\s+public\.award_growth_points)\b",
                     definition[begin.end():],
                     re.IGNORECASE,
                 )
