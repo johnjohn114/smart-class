@@ -27,7 +27,7 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
         self.assertIn("v_actor uuid := auth.uid()", self.sql)
         self.assertIn("private.maintenance_test_is_designated_account(v_actor)", self.sql)
         self.assertIn("private.maintenance_scope_is_active('events_competitions')", self.sql)
-        self.assertNotRegex(self.sql, r"raw_user_meta_data|user_metadata|request\\.jwt\\.claim\\.email")
+        self.assertNotRegex(self.sql, r"raw_user_meta_data|user_metadata|request\.jwt\.claim\.email")
 
     def test_only_admin_can_designate_or_revoke(self):
         for function_name in (
@@ -37,7 +37,7 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
         ):
             with self.subTest(function=function_name):
                 match = re.search(
-                    rf"CREATE FUNCTION private\\.{function_name}\\(.*?\\$\\$(.*?)\\$\\$;",
+                    rf"CREATE FUNCTION private\.{function_name}\(.*?\$\$(.*?)\$\$;",
                     self.sql,
                     re.I | re.S,
                 )
@@ -53,14 +53,14 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
         ):
             with self.subTest(function=function_name):
                 match = re.search(
-                    rf"CREATE FUNCTION private\\.{function_name}\\(.*?\\$\\$(.*?)\\$\\$;",
+                    rf"CREATE FUNCTION private\.{function_name}\(.*?\$\$(.*?)\$\$;",
                     self.sql,
                     re.I | re.S,
                 )
                 self.assertIsNotNone(match, function_name)
                 self.assertIn(target_table, match.group(1))
                 self.assertIn("private.maintenance_test_assert_member()", match.group(1))
-                self.assertNotRegex(match.group(1), r"public\\.competition_(registrations|waitlist|attendance)")
+                self.assertNotRegex(match.group(1), r"public\.competition_(registrations|waitlist|attendance)")
 
     def test_every_private_table_has_rls_and_no_client_dml(self):
         tables = (
@@ -74,7 +74,7 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
         for table in tables:
             self.assertIn(f"ALTER TABLE private.{table} ENABLE ROW LEVEL SECURITY;", self.sql)
         self.assertIn("FROM PUBLIC, anon, authenticated;", self.sql)
-        self.assertNotRegex(self.sql, r"GRANT\\s+(?:INSERT|UPDATE|DELETE)\\b[^;]*TO\\s+authenticated")
+        self.assertNotRegex(self.sql, r"GRANT\s+(?:INSERT|UPDATE|DELETE)\b[^;]*TO\s+authenticated")
 
     def test_fixture_proves_denials_and_admin_exception(self):
         for marker in (
@@ -94,15 +94,15 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
         # explicit verified-admin exception; test-member operations use private tables.
         self.assertNotRegex(
             self.test_sql,
-            r"INSERT\\s+INTO\\s+public\\.competition_(registrations|waitlist|attendance)",
+            r"INSERT\s+INTO\s+public\.competition_(registrations|waitlist|attendance)",
         )
         self.assertNotRegex(
             self.test_sql,
-            r"UPDATE\\s+public\\.competition_(registrations|waitlist|attendance)",
+            r"UPDATE\s+public\.competition_(registrations|waitlist|attendance)",
         )
         self.assertNotRegex(
             self.test_sql,
-            r"DELETE\\s+FROM\\s+public\\.competition_(registrations|waitlist|attendance)",
+            r"DELETE\s+FROM\s+public\.competition_(registrations|waitlist|attendance)",
         )
         self.assertIn("maintenance_test_register(first_test_id)", self.test_sql)
         self.assertIn("maintenance_test_join_waitlist(second_test_id)", self.test_sql)
