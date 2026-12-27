@@ -394,6 +394,15 @@ jobs:
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/rpc-execute-acl-hardening.test.sql
 
+      - name: Reproduce current Production download counter authorization gap
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE download_counter_gap_test"
+          psql postgresql://postgres:postgres@localhost:5432/download_counter_gap_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/increment-download-count-production-body-gap.test.sql
+
       - name: Apply draft and run isolated PostgreSQL integration checks
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
