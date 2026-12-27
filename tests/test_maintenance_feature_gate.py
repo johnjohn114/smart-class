@@ -39,5 +39,16 @@ class MaintenanceFeatureGateTests(unittest.TestCase):
         self.assertIn("if (!maintenanceEnabled) return;", script)
 
 
+    def test_app_release_download_waits_for_maintenance_guard(self):
+        center = (ROOT / "app-release-center.js").read_text(encoding="utf-8")
+        html = (ROOT / "app-updates.html").read_text(encoding="utf-8")
+        self.assertIn("data-app-release-download", center)
+        self.assertIn("await assertDownloadAvailable();", center)
+        self.assertIn("await client.assertAvailable('downloads_app');", center)
+        self.assertIn("if(!client||typeof client.assertAvailable!=='function')", center)
+        self.assertNotIn('href=\'+esc(x.apk_url)+\'', center)
+        self.assertIn('id="appReleaseList"', html)
+
+
 if __name__ == "__main__":
     unittest.main()
