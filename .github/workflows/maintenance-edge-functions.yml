@@ -385,6 +385,15 @@ jobs:
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/candidate_sql/20261219_security_definer_rpc_acl.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sql/anon-security-definer-acl.test.sql
 
+      - name: Run isolated RPC EXECUTE ACL hardening integration test
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE rpc_execute_acl_test"
+          psql postgresql://postgres:postgres@localhost:5432/rpc_execute_acl_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/rpc-execute-acl-hardening.test.sql
+
       - name: Apply draft and run isolated PostgreSQL integration checks
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
