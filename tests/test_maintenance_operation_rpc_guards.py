@@ -59,7 +59,7 @@ class MaintenanceOperationRpcGuardTests(unittest.TestCase):
                 begin = re.search(r"\bBEGIN\b", definition, re.IGNORECASE)
                 self.assertIsNotNone(begin)
                 dml = re.search(
-                    r"\\b(?:INSERT\\s+INTO|UPDATE\\s+(?:public\\.)?|DELETE\\s+FROM)\\b",
+                    r"\b(?:INSERT\s+INTO|UPDATE\s+(?:public\.)?|DELETE\s+FROM)\b",
                     definition[begin.end():],
                     re.IGNORECASE,
                 )
