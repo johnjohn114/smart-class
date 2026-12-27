@@ -303,7 +303,7 @@ BEGIN
 
   RETURN private.maintenance_test_account_set_internal(v_user_id);
 END;
-$;
+$$;
 
 CREATE FUNCTION private.maintenance_test_competition_create_internal(p_title text)
 RETURNS jsonb
