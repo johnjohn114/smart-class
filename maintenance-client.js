@@ -200,8 +200,11 @@
     return active[0] || null;
   }
 
-  async function check() {
-    const pageScope = getPageScope();
+  async function check(requestedScope) {
+    const pageScope =
+      requestedScope && VALID_SCOPES.has(requestedScope)
+        ? requestedScope
+        : getPageScope();
     const scopes = [...new Set([CORE_SCOPE, pageScope])];
     const settled = await Promise.allSettled(scopes.map(fetchStatus));
     const results = settled
@@ -210,7 +213,7 @@
     const failures = settled.filter(item => item.status === 'rejected');
 
     // Only the server-provided flag, derived from public.is_admin(), grants bypass.
-    if (results.some(item => item.admin_bypass === true)) {
+    if (failures.length === 0 && results.some(item => item.admin_bypass === true)) {
       hideBanner();
       return {
         ok: failures.length === 0,
@@ -249,6 +252,24 @@
     return { ok: true, maintenance: false };
   }
 
+  async function assertAvailable(scope) {
+    if (!VALID_SCOPES.has(scope)) {
+      throw new Error('維護範圍不正確，已停止操作。');
+    }
+    const result = await check(scope);
+    if (!result.ok) {
+      throw new Error('目前無法確認服務維護狀態，為避免資料異常，已暫停此操作。');
+    }
+    if (result.maintenance && result.adminBypass !== true) {
+      throw new Error(
+        result.data?.message ||
+        result.data?.title ||
+        '此功能目前正在維護，請稍後再試。'
+      );
+    }
+    return true;
+  }
+
   function start() {
     if (!document.body) return;
     check().catch(error => {
@@ -261,7 +282,7 @@
     });
   }
 
-  window.MaintenanceClient = { check, start };
+  window.MaintenanceClient = { check, start, assertAvailable };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start, { once: true });
