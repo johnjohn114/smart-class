@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 
 -- Isolated reproduction of the exact current Production function body.
 -- This intentionally proves the current authorization gap; it is NOT a
