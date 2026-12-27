@@ -479,14 +479,14 @@ BEGIN
     NULL;
   END;
 END
-$;
+$$;
 RESET ROLE;
 
 -- Admins also use the checked SECURITY DEFINER RPC rather than direct table
 -- grants. The private note is included in the authorized listing response.
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', false);
 SET ROLE authenticated;
-DO $
+DO $$
 DECLARE
   response jsonb;
 BEGIN
@@ -500,7 +500,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL: authorized admin listing did not include the seeded private note';
   END IF;
 END
-$;
+$$;
 RESET ROLE;
 
 -- A conflicting scheduled event must fail atomically: no second event,
