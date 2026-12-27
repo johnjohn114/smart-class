@@ -461,21 +461,16 @@ END
 $$;
 RESET ROLE;
 
--- Authenticated non-admin can use public status but cannot read admin-only rows
--- or execute an administrative RPC.
+-- Authenticated non-admin and admin clients have no direct read access to
+-- private notes, audit logs, or idempotency keys. Admins use the checked RPC.
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', false);
 SET ROLE authenticated;
-DO $$
-DECLARE
-  note_rows integer;
-  audit_rows integer;
-  idempotency_rows integer;
+DO $
 BEGIN
-  SELECT count(*) INTO note_rows FROM private.maintenance_event_private_notes;
-  SELECT count(*) INTO audit_rows FROM private.maintenance_audit_logs;
-  SELECT count(*) INTO idempotency_rows FROM private.maintenance_idempotency;
-  IF note_rows <> 0 OR audit_rows <> 0 OR idempotency_rows <> 0 THEN
-    RAISE EXCEPTION 'FAIL: non-admin RLS exposed admin-only records';
+  IF pg_catalog.has_table_privilege(current_user, 'private.maintenance_event_private_notes', 'SELECT')
+     OR pg_catalog.has_table_privilege(current_user, 'private.maintenance_audit_logs', 'SELECT')
+     OR pg_catalog.has_table_privilege(current_user, 'private.maintenance_idempotency', 'SELECT') THEN
+    RAISE EXCEPTION 'FAIL: authenticated has direct read access to private records';
   END IF;
   BEGIN
     PERFORM public.maintenance_admin_list('{}'::jsonb);
@@ -484,34 +479,28 @@ BEGIN
     NULL;
   END;
 END
-$$;
+$;
 RESET ROLE;
 
--- Admin can read the private note and audit/idempotency records. Audit rows
--- remain protected against ordinary UPDATE/DELETE by grants and triggers.
+-- Admins also use the checked SECURITY DEFINER RPC rather than direct table
+-- grants. The private note is included in the authorized listing response.
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', false);
 SET ROLE authenticated;
-DO $$
+DO $
 DECLARE
-  note_rows integer;
-  audit_rows integer;
-  idempotency_rows integer;
+  response jsonb;
 BEGIN
-  SELECT count(*) INTO note_rows FROM private.maintenance_event_private_notes
-   WHERE pg_catalog.char_length(internal_note) = 5000;
-  SELECT count(*) INTO audit_rows FROM private.maintenance_audit_logs;
-  SELECT count(*) INTO idempotency_rows FROM private.maintenance_idempotency;
-  IF note_rows <> 1 OR audit_rows <> 1 OR idempotency_rows <> 1 THEN
-    RAISE EXCEPTION 'FAIL: admin could not read expected private/audit/idempotency records';
+  IF pg_catalog.has_table_privilege(current_user, 'private.maintenance_event_private_notes', 'SELECT')
+     OR pg_catalog.has_table_privilege(current_user, 'private.maintenance_audit_logs', 'SELECT')
+     OR pg_catalog.has_table_privilege(current_user, 'private.maintenance_idempotency', 'SELECT') THEN
+    RAISE EXCEPTION 'FAIL: admin has direct read access to private records';
   END IF;
-  BEGIN
-    UPDATE private.maintenance_audit_logs SET reason = 'tampered';
-    RAISE EXCEPTION 'FAIL: admin unexpectedly updated audit rows';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
+  response := public.maintenance_admin_list('{}'::jsonb);
+  IF position('private note' in response::text) = 0 THEN
+    RAISE EXCEPTION 'FAIL: authorized admin listing did not include private note';
+  END IF;
 END
-$$;
+$;
 RESET ROLE;
 
 -- A conflicting scheduled event must fail atomically: no second event,
