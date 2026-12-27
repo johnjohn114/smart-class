@@ -567,6 +567,9 @@ CREATE OR REPLACE FUNCTION public.increment_download_count(p_file_id uuid)
  SET search_path TO 'public'
 AS $function$
 BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION '請先登入會員帳號';
+  END IF;
   IF private.maintenance_scope_is_active('downloads_app') THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
