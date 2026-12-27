@@ -299,11 +299,12 @@ GRANT SELECT (id,title,message,is_global,status,starts_at,ends_at)
   ON private.maintenance_events TO anon;
 GRANT SELECT (event_id,scope_code) ON private.maintenance_event_scopes TO anon;
 
-GRANT SELECT ON private.maintenance_events, private.maintenance_event_scopes,
-  private.maintenance_scopes TO authenticated;
-GRANT SELECT ON private.maintenance_event_private_notes TO authenticated;
-GRANT SELECT ON private.maintenance_audit_logs TO authenticated;
-GRANT SELECT ON private.maintenance_idempotency TO authenticated;
+-- Authenticated clients need only the same public status columns as anon.
+-- Admin listing and audit access go through SECURITY DEFINER RPCs that verify
+-- the caller's admin identity; never grant direct reads of notes, audit, or keys.
+GRANT SELECT (id,title,message,is_global,status,starts_at,ends_at)
+  ON private.maintenance_events TO authenticated;
+GRANT SELECT (event_id,scope_code) ON private.maintenance_event_scopes TO authenticated;
 
 CREATE FUNCTION private.maintenance_set_updated_at()
 RETURNS trigger
