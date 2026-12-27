@@ -510,9 +510,6 @@ SET ROLE authenticated;
 DO $$
 DECLARE
   request_payload jsonb;
-  event_rows integer;
-  audit_rows integer;
-  idempotency_rows integer;
 BEGIN
   request_payload := jsonb_build_object(
     'title', 'Conflicting event',
@@ -531,6 +528,17 @@ BEGIN
   EXCEPTION WHEN unique_violation THEN
     NULL;
   END;
+END
+$$;
+RESET ROLE;
+
+-- Inspect private tables only after leaving the authenticated role.
+DO $$
+DECLARE
+  event_rows integer;
+  audit_rows integer;
+  idempotency_rows integer;
+BEGIN
   SELECT count(*) INTO event_rows FROM private.maintenance_events;
   SELECT count(*) INTO audit_rows FROM private.maintenance_audit_logs;
   SELECT count(*) INTO idempotency_rows FROM private.maintenance_idempotency;
