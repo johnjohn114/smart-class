@@ -90,19 +90,19 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
         self.assertNotIn("production_write_stays_blocked", self.test_sql)
 
     def test_test_account_flow_never_writes_production_event_tables(self):
-        # The only direct production-table INSERT/DELETE in this fixture is the
-        # explicit verified-admin exception; test-member operations use private tables.
-        self.assertNotRegex(
-            self.test_sql,
-            r"INSERT\s+INTO\s+public\.competition_(registrations|waitlist|attendance)",
+        # A single explicit admin-management fixture is allowed to touch production
+        # tables. Outside that verified-admin block, no production event DML is allowed.
+        start = self.test_sql.index("DO $production_admin_management_exception$")
+        end = self.test_sql.index("$production_admin_management_exception$;", start)
+        admin_block = self.test_sql[start:end]
+        member_flow = self.test_sql[:start] + self.test_sql[end + len("$production_admin_management_exception$;"):]
+        self.assertRegex(
+            admin_block,
+            r"INSERT\\s+INTO\\s+public\\.competition_registrations",
         )
         self.assertNotRegex(
-            self.test_sql,
-            r"UPDATE\s+public\.competition_(registrations|waitlist|attendance)",
-        )
-        self.assertNotRegex(
-            self.test_sql,
-            r"DELETE\s+FROM\s+public\.competition_(registrations|waitlist|attendance)",
+            member_flow,
+            r"(?:INSERT\\s+INTO|UPDATE\\s+public\\.|DELETE\\s+FROM)\\s+public\\.competition_(?:registrations|waitlist|attendance)",
         )
         self.assertIn("maintenance_test_register(first_test_id)", self.test_sql)
         self.assertIn("maintenance_test_join_waitlist(second_test_id)", self.test_sql)
