@@ -496,8 +496,8 @@ BEGIN
     RAISE EXCEPTION 'FAIL: admin has direct read access to private records';
   END IF;
   response := public.maintenance_admin_list('{}'::jsonb);
-  IF position('private note' in response::text) = 0 THEN
-    RAISE EXCEPTION 'FAIL: authorized admin listing did not include private note';
+  IF position(pg_catalog.repeat('丙', 5000) in response::text) = 0 THEN
+    RAISE EXCEPTION 'FAIL: authorized admin listing did not include the seeded private note';
   END IF;
 END
 $;
