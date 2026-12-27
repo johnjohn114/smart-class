@@ -630,6 +630,7 @@ SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001
 SET ROLE authenticated;
 DO $local_scope_admin$
 DECLARE
+  admin_list_result jsonb;
   global_event_id uuid;
   global_version bigint;
   local_result jsonb;
@@ -640,9 +641,13 @@ DECLARE
   disjoint_version bigint;
   conflict_seen boolean := false;
 BEGIN
-  SELECT id, version INTO STRICT global_event_id, global_version
-    FROM private.maintenance_events
-   WHERE is_global = true AND status = 'scheduled';
+  admin_list_result := public.maintenance_admin_list(
+    pg_catalog.jsonb_build_object('status', 'scheduled', 'limit', 100)
+  );
+  SELECT (item->>'id')::uuid, (item->>'version')::bigint
+    INTO STRICT global_event_id, global_version
+    FROM pg_catalog.jsonb_array_elements(admin_list_result #> '{data,events}') AS rows(item)
+   LIMIT 1;
 
   PERFORM public.maintenance_event_action(pg_catalog.jsonb_build_object(
     'event_id', global_event_id,
