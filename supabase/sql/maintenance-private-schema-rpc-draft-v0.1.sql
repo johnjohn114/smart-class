@@ -377,6 +377,15 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
+  -- A verified administrator may manage production event records during maintenance.
+  -- This bypass is derived from the signed request identity and the database role check.
+  IF auth.uid() IS NOT NULL AND public.is_admin() THEN
+    IF TG_OP = 'DELETE' THEN
+      RETURN OLD;
+    END IF;
+    RETURN NEW;
+  END IF;
+
   IF private.maintenance_scope_is_active('events_competitions') THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
@@ -391,9 +400,9 @@ BEGIN
 END;
 $$;
 
--- These are member-operation records, not competition content. The gate applies
--- to admins too: admin test-member registration/check-in actions remain blocked.
--- Admins can still edit competition content in the separate competitions table.
+-- These are member-operation records, not competition content.
+-- Ordinary members and the designated test account are blocked from production rows.
+-- Verified admins retain their management exception; test-member activity uses private test tables.
 CREATE TRIGGER maintenance_gate_competition_registrations
 BEFORE INSERT OR UPDATE OR DELETE ON public.competition_registrations
 FOR EACH ROW EXECUTE FUNCTION private.maintenance_block_event_operations();
