@@ -45,13 +45,14 @@ declare
   v_status text;
   v_reg public.competition_registrations%rowtype;
 begin
+if not exists(select 1 from public.profiles where id=v_admin and role='admin') then raise exception '只有管理員可以遞補候補會員'; end if;
   IF private.maintenance_scope_is_active('events_competitions') THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
       MESSAGE = 'MAINTENANCE_ACTIVE',
       DETAIL = 'events_competitions';
   END IF;
-  if not exists(select 1 from public.profiles where id=v_admin and role='admin') then raise exception '只有管理員可以遞補候補會員'; end if;
+
   select * into v_wait from public.competition_waitlist where id=p_waitlist_id and status='waiting' for update;
   if not found then raise exception '找不到等待中的候補'; end if;
   select * into v_comp from public.competitions where id=v_wait.competition_id for update;
@@ -79,13 +80,14 @@ CREATE OR REPLACE FUNCTION public.admin_settle_competition(p_competition_id uuid
 AS $function$
 declare v_admin uuid:=auth.uid(); v_comp public.competitions%rowtype; v_reg record; v_att public.competition_attendance%rowtype; v_completion integer; v_completed integer:=0; v_no_show integer:=0; v_points integer:=0; v_reward jsonb;
 begin
+if not exists(select 1 from public.profiles where id=v_admin and role='admin') then raise exception '只有管理員可以結算活動'; end if;
   IF private.maintenance_scope_is_active('events_competitions') THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
       MESSAGE = 'MAINTENANCE_ACTIVE',
       DETAIL = 'events_competitions';
   END IF;
- if not exists(select 1 from public.profiles where id=v_admin and role='admin') then raise exception '只有管理員可以結算活動'; end if;
+
  select * into v_comp from public.competitions where id=p_competition_id for update;
  if not found then raise exception '找不到活動'; end if;
  if v_comp.settled_at is not null then return jsonb_build_object('success',true,'already',true,'settled_at',v_comp.settled_at); end if;
@@ -126,13 +128,14 @@ declare
   v_points integer := 0;
   v_was_awarded integer := 0;
 begin
+if not exists(select 1 from public.profiles where id=v_admin and role='admin') then raise exception '只有管理員可以修改簽到紀錄'; end if;
   IF private.maintenance_scope_is_active('events_competitions') THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
       MESSAGE = 'MAINTENANCE_ACTIVE',
       DETAIL = 'events_competitions';
   END IF;
-  if not exists(select 1 from public.profiles where id=v_admin and role='admin') then raise exception '只有管理員可以修改簽到紀錄'; end if;
+
   if p_status not in ('checked_in','late','no_show','cancelled') then raise exception '無效的簽到狀態'; end if;
   select * into v_reg from public.competition_registrations where competition_id=p_competition_id and user_id=p_user_id and status in ('active','approved') order by created_at desc limit 1;
   if not found then raise exception '此會員尚未完成活動報名'; end if;
@@ -173,13 +176,14 @@ CREATE OR REPLACE FUNCTION public.admin_grant_competition_reward(p_competition_i
 AS $function$
 declare v_admin uuid:=auth.uid(); v_rule public.competition_reward_rules%rowtype;
 begin
+if not exists(select 1 from public.profiles where id=v_admin and role='admin') then raise exception '只有管理員可以設定活動獎勵'; end if;
   IF private.maintenance_scope_is_active('events_competitions') THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
       MESSAGE = 'MAINTENANCE_ACTIVE',
       DETAIL = 'events_competitions';
   END IF;
-  if not exists(select 1 from public.profiles where id=v_admin and role='admin') then raise exception '只有管理員可以設定活動獎勵'; end if;
+
   if p_reward_type not in ('points','badge') then raise exception '獎勵類型錯誤'; end if;
   if p_reward_type='points' and greatest(coalesce(p_points,0),0)=0 then raise exception '積分獎勵必須大於 0'; end if;
   if p_reward_type='badge' and p_badge_id is null then raise exception '徽章獎勵需要指定徽章'; end if;
@@ -208,15 +212,16 @@ declare
   n integer:=0;
   a record;
 begin
+if auth.uid() is null or not public.is_admin() then
+    raise exception '只有管理員可以執行會員成長重置';
+  end if;
   IF private.maintenance_scope_is_active('membership_growth') THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
       MESSAGE = 'MAINTENANCE_ACTIVE',
       DETAIL = 'membership_growth';
   END IF;
-  if auth.uid() is null or not public.is_admin() then
-    raise exception '只有管理員可以執行會員成長重置';
-  end if;
+
   if p_user_id is null then raise exception '缺少會員 ID'; end if;
 
   select * into p from public.profiles where id=p_user_id for update;
@@ -310,13 +315,14 @@ CREATE OR REPLACE FUNCTION public.admin_adjust_growth_points(p_user_id uuid, p_a
  SET search_path TO 'public'
 AS $function$
 begin
+if not public.is_admin() then raise exception '沒有管理員權限'; end if;
   IF private.maintenance_scope_is_active('membership_growth') THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
       MESSAGE = 'MAINTENANCE_ACTIVE',
       DETAIL = 'membership_growth';
   END IF;
- if not public.is_admin() then raise exception '沒有管理員權限'; end if;
+
  if p_reason is null or trim(p_reason)='' then raise exception '請填寫調整原因'; end if;
  return public.award_growth_points(p_user_id,p_amount,p_reason,'admin',null,null,auth.uid());
 end; $function$;
@@ -330,13 +336,14 @@ CREATE OR REPLACE FUNCTION public.admin_upsert_video(p_video jsonb)
 AS $function$
 declare r public.videos;
 begin
+if not public.is_admin_user() then raise exception 'not authorized'; end if;
   IF private.maintenance_scope_is_active('video_content') THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
       MESSAGE = 'MAINTENANCE_ACTIVE',
       DETAIL = 'video_content';
   END IF;
-  if not public.is_admin_user() then raise exception 'not authorized'; end if;
+
   if nullif(trim(p_video->>'title'),'') is null then raise exception '影片標題不能為空'; end if;
   if nullif(trim(p_video->>'youtube_id'),'') is null then raise exception 'YouTube 影片 ID 不能為空'; end if;
   if nullif(trim(p_video->>'youtube_url'),'') is null then raise exception 'YouTube 網址不能為空'; end if;
@@ -361,13 +368,14 @@ CREATE OR REPLACE FUNCTION public.admin_delete_video(p_video_id uuid)
  SET search_path TO 'public'
 AS $function$
 begin
+if not public.is_admin_user() then raise exception 'not authorized'; end if;
   IF private.maintenance_scope_is_active('video_content') THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
       MESSAGE = 'MAINTENANCE_ACTIVE',
       DETAIL = 'video_content';
   END IF;
-  if not public.is_admin_user() then raise exception 'not authorized'; end if;
+
   delete from public.videos where id=p_video_id;
   return found;
 end;
