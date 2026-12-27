@@ -83,10 +83,20 @@ class MaintenanceDraftSqlTests(unittest.TestCase):
                 self.assertRegex(match.group(1), r"public\.is_admin\(\)")
                 self.assertRegex(match.group(1), r"auth\.uid\(\) IS NULL|v_actor IS NULL")
 
-    def test_authenticated_has_no_direct_private_table_dml(self):
+    def test_authenticated_has_no_direct_private_table_dml_or_sensitive_reads(self):
         self.assertNotRegex(self.sql, r"GRANT\s+(?:INSERT|UPDATE|DELETE)\b[^;]*TO\s+authenticated")
         self.assertIn("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA private FROM PUBLIC, anon, authenticated;", self.sql)
-        self.assertIn("GRANT SELECT ON private.maintenance_audit_logs TO authenticated;", self.sql)
+        for table in (
+            "maintenance_event_private_notes",
+            "maintenance_audit_logs",
+            "maintenance_idempotency",
+        ):
+            with self.subTest(table=table):
+                self.assertNotRegex(
+                    self.sql,
+                    rf"GRANT\s+SELECT\b[^;]*ON\s+private\.{table}\b[^;]*TO\s+authenticated",
+                )
+        self.assertIn("Admin listing and audit access go through SECURITY DEFINER RPCs", self.sql)
 
     def test_admin_rpcs_are_not_executable_by_anon(self):
         for rpc in RPCS[1:]:
