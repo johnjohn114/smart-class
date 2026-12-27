@@ -84,10 +84,10 @@ class MaintenanceOperationRpcGuardTests(unittest.TestCase):
                 guard = f"IF private.maintenance_scope_is_active('{scope}') THEN"
                 self.assertIn(guard, definition)
                 self.assertIn("MESSAGE = 'MAINTENANCE_ACTIVE'", definition)
-                begin = re.search(r"\\bBEGIN\\b", definition, re.IGNORECASE)
+                begin = re.search(r"\bBEGIN\b", definition, re.IGNORECASE)
                 self.assertIsNotNone(begin)
                 first_dml = re.search(
-                    r"\\b(?:INSERT\\s+INTO|UPDATE\\s+(?:public\\.)?|DELETE\\s+FROM)\\b",
+                    r"\b(?:INSERT\s+INTO|UPDATE\s+(?:public\.)?|DELETE\s+FROM)\b",
                     definition[begin.end():],
                     re.IGNORECASE,
                 )
