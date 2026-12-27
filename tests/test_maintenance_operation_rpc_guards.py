@@ -17,6 +17,14 @@ EXPECTED = {
     "create_cash_order": "store_support",
     "close_my_support_ticket": "store_support",
     "increment_download_count": "downloads_app",
+    "admin_promote_competition_waitlist": "events_competitions",
+    "admin_settle_competition": "events_competitions",
+    "admin_mark_competition_member_attendance": "events_competitions",
+    "admin_grant_competition_reward": "events_competitions",
+    "admin_reset_growth_member": "membership_growth",
+    "admin_adjust_growth_points": "membership_growth",
+    "admin_upsert_video": "video_content",
+    "admin_delete_video": "video_content",
 }
 
 
@@ -67,22 +75,24 @@ class MaintenanceOperationRpcGuardTests(unittest.TestCase):
                 first_dml = begin.end() + dml.start()
                 self.assertLess(definition.index(guard), first_dml)
 
-    def test_admin_management_rpcs_are_not_replaced(self):
-        for name in (
-            "admin_promote_competition_waitlist",
-            "admin_settle_competition",
-            "admin_mark_competition_member_attendance",
-            "admin_grant_competition_reward",
-            "admin_reset_growth_member",
-            "admin_adjust_growth_points",
-            "admin_upsert_video",
-            "admin_delete_video",
-        ):
+    def test_admin_management_rpcs_are_guarded_before_writes(self):
+        for name, scope in EXPECTED.items():
+            if not name.startswith("admin_"):
+                continue
             with self.subTest(function=name):
-                self.assertNotRegex(
-                    self.sql,
-                    rf"(?i)CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.{name}\b",
+                definition = function_definition(self.sql, name)
+                guard = f"IF private.maintenance_scope_is_active('{scope}') THEN"
+                self.assertIn(guard, definition)
+                self.assertIn("MESSAGE = 'MAINTENANCE_ACTIVE'", definition)
+                begin = re.search(r"\\bBEGIN\\b", definition, re.IGNORECASE)
+                self.assertIsNotNone(begin)
+                first_dml = re.search(
+                    r"\\b(?:INSERT\\s+INTO|UPDATE\\s+(?:public\\.)?|DELETE\\s+FROM)\\b",
+                    definition[begin.end():],
+                    re.IGNORECASE,
                 )
+                self.assertIsNotNone(first_dml, f"{name} has no detectable DML")
+                self.assertLess(definition.index(guard), begin.end() + first_dml.start())
 
     def test_preflight_requires_private_gate_and_postgres_owned_definer_functions(self):
         self.assertIn("private.maintenance_scope_is_active(text)", self.sql)
