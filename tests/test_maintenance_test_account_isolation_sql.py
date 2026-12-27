@@ -98,7 +98,7 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
         member_flow = self.test_sql[:start] + self.test_sql[end + len("$production_admin_management_exception$;"):]
         self.assertRegex(
             admin_block,
-            r"INSERT\\s+INTO\\s+public\\.competition_registrations",
+            r"INSERT\s+INTO\s+public\.competition_registrations",
         )
         self.assertNotRegex(
             member_flow,
