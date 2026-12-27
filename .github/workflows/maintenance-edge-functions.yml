@@ -19,6 +19,7 @@ on:
       - "admin.js"
       - "admin.html"
       - "admin-app-releases.js"
+      - "app-release-center.js"
       - "maintenance-test.js"
       - "maintenance-test.html"
       - "tests/test_maintenance_feature_gate.py"
@@ -97,6 +98,7 @@ jobs:
           node --check maintenance-client.js
           node --check admin.js
           node --check admin-app-releases.js
+          node --check app-release-center.js
           node --check maintenance-test.js
 
       - name: Run notification page contract tests
