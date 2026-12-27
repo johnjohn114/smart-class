@@ -94,6 +94,7 @@ jobs:
       - name: Check browser JavaScript syntax
         run: |
           node --check app.js
+          node --check maintenance-client.js
           node --check admin.js
           node --check admin-app-releases.js
           node --check maintenance-test.js
