@@ -266,12 +266,51 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION private.maintenance_test_account_designate_confirmed_internal()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $
+DECLARE
+  v_actor uuid := auth.uid();
+  v_user_id uuid;
+  v_matches integer;
+BEGIN
+  IF v_actor IS NULL OR NOT public.is_admin() THEN
+    RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='FORBIDDEN';
+  END IF;
+
+  SELECT pg_catalog.count(*) INTO v_matches
+    FROM public.visitor_accounts va
+    JOIN public.profiles p ON p.id=va.id
+   WHERE pg_catalog.lower(pg_catalog.btrim(p.nickname))='test'
+     AND p.role='visitor'
+     AND va.active IS TRUE
+     AND va.is_active IS TRUE;
+
+  IF v_matches <> 1 THEN
+    RAISE EXCEPTION USING ERRCODE='22023', MESSAGE='CONFIRMED_TEST_ACCOUNT_NOT_UNIQUE';
+  END IF;
+
+  SELECT va.id INTO v_user_id
+    FROM public.visitor_accounts va
+    JOIN public.profiles p ON p.id=va.id
+   WHERE pg_catalog.lower(pg_catalog.btrim(p.nickname))='test'
+     AND p.role='visitor'
+     AND va.active IS TRUE
+     AND va.is_active IS TRUE;
+
+  RETURN private.maintenance_test_account_set_internal(v_user_id);
+END;
+$;
+
 CREATE FUNCTION private.maintenance_test_competition_create_internal(p_title text)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $$
+AS $
 DECLARE
   v_actor uuid := auth.uid();
   v_id uuid;
@@ -435,7 +474,11 @@ AS $$ SELECT private.maintenance_test_access_internal(); $$;
 
 CREATE FUNCTION public.maintenance_test_account_set(p_user_id uuid)
 RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = ''
-AS $$ SELECT private.maintenance_test_account_set_internal(p_user_id); $$;
+AS $ SELECT private.maintenance_test_account_set_internal(p_user_id); $;
+
+CREATE FUNCTION public.maintenance_test_account_designate_confirmed()
+RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = ''
+AS $ SELECT private.maintenance_test_account_designate_confirmed_internal(); $;
 
 CREATE FUNCTION public.maintenance_test_account_revoke()
 RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path = ''
@@ -465,6 +508,7 @@ REVOKE ALL ON FUNCTION private.maintenance_test_is_designated_account(uuid) FROM
 REVOKE ALL ON FUNCTION private.maintenance_test_assert_member() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.maintenance_test_access_internal() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.maintenance_test_account_set_internal(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.maintenance_test_account_designate_confirmed_internal() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.maintenance_test_account_revoke_internal() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.maintenance_test_competition_create_internal(text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.maintenance_test_competitions_list_internal() FROM PUBLIC, anon, authenticated;
@@ -474,6 +518,7 @@ REVOKE ALL ON FUNCTION private.maintenance_test_checkin_internal(uuid) FROM PUBL
 
 REVOKE ALL ON FUNCTION public.maintenance_test_access() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.maintenance_test_account_set(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.maintenance_test_account_designate_confirmed() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.maintenance_test_account_revoke() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.maintenance_test_competition_create(text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.maintenance_test_competitions_list() FROM PUBLIC, anon;
@@ -483,6 +528,7 @@ REVOKE ALL ON FUNCTION public.maintenance_test_checkin(uuid) FROM PUBLIC, anon;
 
 GRANT EXECUTE ON FUNCTION private.maintenance_test_access_internal() TO authenticated;
 GRANT EXECUTE ON FUNCTION private.maintenance_test_account_set_internal(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION private.maintenance_test_account_designate_confirmed_internal() TO authenticated;
 GRANT EXECUTE ON FUNCTION private.maintenance_test_account_revoke_internal() TO authenticated;
 GRANT EXECUTE ON FUNCTION private.maintenance_test_competition_create_internal(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.maintenance_test_competitions_list_internal() TO authenticated;
@@ -492,6 +538,7 @@ GRANT EXECUTE ON FUNCTION private.maintenance_test_checkin_internal(uuid) TO aut
 
 GRANT EXECUTE ON FUNCTION public.maintenance_test_access() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.maintenance_test_account_set(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.maintenance_test_account_designate_confirmed() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.maintenance_test_account_revoke() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.maintenance_test_competition_create(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.maintenance_test_competitions_list() TO authenticated;
