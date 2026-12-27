@@ -1,4 +1,4 @@
-\set ON_ERROR_STOP on
+-- psql is invoked with -v ON_ERROR_STOP=1 by the workflow.
 
 -- Isolated reproduction of the exact current Production function body.
 -- This intentionally proves the current authorization gap; it is NOT a
