@@ -465,7 +465,7 @@ RESET ROLE;
 -- private notes, audit logs, or idempotency keys. Admins use the checked RPC.
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', false);
 SET ROLE authenticated;
-DO $
+DO $$
 BEGIN
   IF pg_catalog.has_table_privilege(current_user, 'private.maintenance_event_private_notes', 'SELECT')
      OR pg_catalog.has_table_privilege(current_user, 'private.maintenance_audit_logs', 'SELECT')
