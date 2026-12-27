@@ -240,20 +240,18 @@ END
 $disabled_test_account_denied$;
 RESET ROLE;
 
--- Even an administrator cannot write test-member records through the production tables.
+-- The designated test account is limited to private fixtures, while a verified
+-- administrator retains the explicit management exception on production rows.
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
 SET ROLE authenticated;
-DO $production_write_stays_blocked$
+DO $production_admin_management_exception$
 BEGIN
-  BEGIN
-    INSERT INTO public.competition_registrations(id)
-    VALUES('10000000-0000-4000-8000-000000000001');
-    RAISE EXCEPTION 'administrator bypassed production maintenance guard';
-  EXCEPTION WHEN SQLSTATE 'P0001' THEN
-    IF SQLERRM <> 'MAINTENANCE_ACTIVE' THEN RAISE; END IF;
-  END;
+  INSERT INTO public.competition_registrations(id)
+  VALUES('10000000-0000-4000-8000-000000000001');
+  DELETE FROM public.competition_registrations
+   WHERE id='10000000-0000-4000-8000-000000000001';
 END
-$production_write_stays_blocked$;
+$production_admin_management_exception$;
 RESET ROLE;
 
 -- No client role has direct write access to the private test data tables.
