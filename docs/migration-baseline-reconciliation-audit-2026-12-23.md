@@ -80,7 +80,9 @@ For objects created by `postgres`, the inspected catalog showed schema-specific 
 
 ### Maintenance draft
 
-The current maintenance SQL remains a draft. The `private` schema exists but contains no maintenance tables. The draft's global default function EXECUTE revoke could affect future postgres-created functions across schemas; this remains a release blocker until its full scope and compatibility are reviewed.
+The current maintenance SQL remains a draft and has not been applied to Production. The `private` schema existed but contained no maintenance tables at the read-only snapshot used for this audit.
+
+The earlier draft's global default function EXECUTE revoke was removed in the current branch version. The current draft scopes default function EXECUTE revocation to objects created by `postgres` in the `private` schema only; it does not intentionally alter defaults for `public`, `storage`, or every schema. This reduces the cross-schema blast radius, but the exact default-ACL effect and interaction with private-schema RPC creation still require isolated PostgreSQL tests and a final security review before release.
 
 ## 5. Safe forward-only reconciliation plan
 
@@ -151,3 +153,12 @@ All nine target RPCs exist, but 0/9 definitions contain is_visitor_account_activ
 | 26.11.3_calendar_fields.sql | Columns/checks/index match | Do not replay; finish grant/dependency provenance before history disposition |
 
 No SQL writes, migration-history changes, settings changes, deployments, or merges were performed during this supplemental audit.
+
+
+## 8. Branch-side test-account isolation work — 2026-12-27
+
+PR #74 now includes a separate test-account isolation draft and test page. This work is branch-only and does not change the eight-file Production migration reconciliation findings above. The test-account SQL is applied only to a disposable PostgreSQL database in CI; it is not an active Production migration and must not be added to `supabase/migrations/` until separately reviewed and authorized.
+
+The branch test design uses a database-controlled single-account designation, a no-argument administrator designation RPC that resolves the confirmed active visitor account inside the database, isolated private test competitions/registrations/waitlist/attendance tables, and a listing RPC limited to administrators or the designated account during event maintenance. The direct test page is not linked from normal site navigation. The CI job runs the test-account SQL file against its own fresh PostgreSQL database after applying the base maintenance SQL draft in that disposable environment.
+
+The latest CI result must be read from the exact PR head and is not inferred from prior successful runs. A passing CI run is still not Production migration/deployment evidence.
