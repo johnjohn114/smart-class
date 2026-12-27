@@ -86,6 +86,9 @@ class MaintenanceOperationRpcGuardTests(unittest.TestCase):
                 self.assertIn("MESSAGE = 'MAINTENANCE_ACTIVE'", definition)
                 begin = re.search(r"\bBEGIN\b", definition, re.IGNORECASE)
                 self.assertIsNotNone(begin)
+                auth_end = re.search(r"\bend\\s+if\\s*;", definition[begin.end():], re.IGNORECASE)
+                self.assertIsNotNone(auth_end, f"{name} has no detectable admin authorization check")
+                self.assertGreater(definition.index(guard), begin.end() + auth_end.end())
                 first_dml = re.search(
                     r"\b(?:INSERT\s+INTO|UPDATE\s+(?:public\.)?|DELETE\s+FROM|RETURN\s+public\.award_growth_points)\b",
                     definition[begin.end():],
