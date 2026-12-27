@@ -757,6 +757,11 @@ RESET ROLE;
 
 -- Lifecycle regression matrix: draft -> scheduled -> completed,
 -- draft/scheduled -> cancelled, invalid transitions, versioning, and replay.
+-- Capture private-table baselines as the database owner before assuming the member role.
+SELECT set_config('test.lifecycle.audit_before',
+  (SELECT count(*)::text FROM private.maintenance_audit_logs), false);
+SELECT set_config('test.lifecycle.idempotency_before',
+  (SELECT count(*)::text FROM private.maintenance_idempotency), false);
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', false);
 SET ROLE authenticated;
 DO $lifecycle_matrix$
@@ -771,14 +776,8 @@ DECLARE
   event_id uuid;
   event_version bigint;
   event_status text;
-  audit_before integer;
-  audit_after integer;
-  idempotency_before integer;
-  idempotency_after integer;
   invalid_seen boolean;
 BEGIN
-  SELECT count(*) INTO audit_before FROM private.maintenance_audit_logs;
-  SELECT count(*) INTO idempotency_before FROM private.maintenance_idempotency;
 
   -- Create a draft whose time window is already over; scheduling it and
   -- completing it immediately exercises both legal state transitions.
@@ -923,6 +922,31 @@ BEGIN
     RAISE EXCEPTION 'FAIL: scheduled -> cancelled transition/version incorrect';
   END IF;
 
+  -- Pass the final event identity to the owner-role assertion block below.
+  PERFORM pg_catalog.set_config(
+    'test.lifecycle.final_event_id',
+    cancel_scheduled_create #>> '{data,event_id}',
+    false
+  );
+  PERFORM pg_catalog.set_config(
+    'test.lifecycle.final_version',
+    cancel_scheduled_action #>> '{data,version}',
+    false
+  );
+END
+$lifecycle_matrix$;
+RESET ROLE;
+
+-- Verify private audit/idempotency records and persisted state as the database owner.
+DO $lifecycle_matrix_assertions$
+DECLARE
+  audit_before integer := pg_catalog.current_setting('test.lifecycle.audit_before')::integer;
+  idempotency_before integer := pg_catalog.current_setting('test.lifecycle.idempotency_before')::integer;
+  audit_after integer;
+  idempotency_after integer;
+  event_status text;
+  event_version bigint;
+BEGIN
   SELECT count(*) INTO audit_after FROM private.maintenance_audit_logs;
   SELECT count(*) INTO idempotency_after FROM private.maintenance_idempotency;
   IF audit_after-audit_before<>8 OR idempotency_after-idempotency_before<>8 THEN
@@ -932,13 +956,14 @@ BEGIN
 
   SELECT status,version INTO event_status,event_version
     FROM private.maintenance_events
-   WHERE id=(cancel_scheduled_create #>> '{data,event_id}')::uuid;
-  IF event_status IS DISTINCT FROM 'cancelled' OR event_version<>3 THEN
+   WHERE id=pg_catalog.current_setting('test.lifecycle.final_event_id')::uuid;
+  IF event_status IS DISTINCT FROM 'cancelled'
+     OR event_version IS DISTINCT FROM pg_catalog.current_setting('test.lifecycle.final_version')::bigint
+     OR event_version<>3 THEN
     RAISE EXCEPTION 'FAIL: persisted lifecycle final state/version incorrect';
   END IF;
 END
-$lifecycle_matrix$;
-RESET ROLE;
+$lifecycle_matrix_assertions$;
 
 
 -- Seed fixture rows as the database owner; the RPC itself is exercised as authenticated admin.
