@@ -69,7 +69,7 @@ INSERT INTO public.visitor_accounts(id,active,is_active) VALUES
 -- Admin designates exactly the already-confirmed nickname=test visitor.
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
 SET ROLE authenticated;
-SELECT public.maintenance_test_account_set('00000000-0000-4000-8000-000000000002');
+SELECT public.maintenance_test_account_designate_confirmed();
 
 -- Admin creates two isolated test fixtures and passes only their opaque IDs
 -- to later simulated requests through test-session settings.
