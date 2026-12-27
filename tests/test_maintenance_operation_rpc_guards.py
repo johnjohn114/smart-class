@@ -58,7 +58,14 @@ class MaintenanceOperationRpcGuardTests(unittest.TestCase):
                 self.assertIn(f"DETAIL = '{scope}'", definition)
                 begin = re.search(r"\bBEGIN\b", definition, re.IGNORECASE)
                 self.assertIsNotNone(begin)
-                self.assertLess(definition.index(guard), definition.lower().find("insert into", begin.end()) if "insert into" in definition.lower()[begin.end():] else len(definition))
+                dml = re.search(
+                    r"\\b(?:INSERT\\s+INTO|UPDATE\\s+(?:public\\.)?|DELETE\\s+FROM)\\b",
+                    definition[begin.end():],
+                    re.IGNORECASE,
+                )
+                self.assertIsNotNone(dml, f"{name} has no detectable DML")
+                first_dml = begin.end() + dml.start()
+                self.assertLess(definition.index(guard), first_dml)
 
     def test_admin_management_rpcs_are_not_replaced(self):
         for name in (
