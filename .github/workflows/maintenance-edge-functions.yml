@@ -430,6 +430,15 @@ jobs:
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/admin-competition-rpcs-production-body.test.sql
 
+      - name: Exercise exact Production competition attendance admin RPC body
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE admin_competition_attendance_test"
+          psql postgresql://postgres:postgres@localhost:5432/admin_competition_attendance_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/admin-competition-attendance-production-body.test.sql
+
       - name: Apply draft and run isolated PostgreSQL integration checks
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
