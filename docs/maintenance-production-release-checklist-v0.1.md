@@ -20,14 +20,14 @@ This checklist records the controlled release sequence for the maintenance backe
 - [ ] Preserve the existing `private.activity_public_leaderboard_rows()` function and its reviewed security properties.
 - [ ] Confirm `private` is NOT listed in Supabase Dashboard → Data API / API Settings → Exposed schemas. Keep it excluded.
 - [ ] Confirm client roles have no `CREATE` privilege on `private`.
-- [ ] Review the global default function EXECUTE revoke. It removes the global/PUBLIC default for future functions created by `postgres` in all schemas, but schema-specific default grants are additive and remain. The live project has schema-specific function defaults for `anon`, `authenticated`, and `service_role` in `public` and `storage`; this maintenance draft does not change those. Review those defaults separately before making any broader privilege change.
+- [ ] Review the maintenance draft's schema-scoped default privileges only. The current draft changes defaults for functions created by `postgres` in `private`; it does **not** issue a global default-privilege revoke and does not change defaults in `public` or `storage`. Existing `public`/`storage` defaults must be reviewed as a separate task before any broader privilege change.
 - [ ] Stop if the live project differs from the reviewed baseline or any precondition is uncertain.
 
 ## 3. Migration baseline blockers — current read-only snapshot
 
 - [ ] Reconcile the repository migration directory with the hosted project's migration history before creating or applying another migration.
-- Snapshot checked 2026-12-21: Supabase reports four applied versions: `20261201193143`, `20261202003649`, `20261215225411`, and `20261219222100`.
-- The feature branch currently contains 12 migration files. In particular, `20261117121103_maintenance_system_initial.sql` is present in Git but is absent from the hosted migration history.
+- Snapshot rechecked 2026-12-28 (read-only): Supabase still reports four applied versions: `20261201193143`, `20261202003649`, `20261215225411`, and `20261219222100`.
+- The feature branch inventory contains 12 active migration files. In particular, the older maintenance migration is archived outside the active directory and is absent from hosted history.
 - That existing maintenance migration uses a different implementation model (public SECURITY INVOKER RPCs operating with direct private-table grants) from the current draft (public SECURITY INVOKER wrappers calling private SECURITY DEFINER implementations). Do not apply both or assume the older file represents the current reviewed design.
 - The repository also contains two conflicting `app_releases` migration files (`202610310001_app_releases.sql` and `20261031_app_releases.sql`) with different table definitions, plus a legacy nonstandard `26.11.3_calendar_fields.sql` filename. These must be reconciled against the live schema and intended baseline.
 - The historical readiness report dated 2026-11-08 predates later migrations and must not be treated as a current migration-history snapshot.
