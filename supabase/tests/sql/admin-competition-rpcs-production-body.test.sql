@@ -87,6 +87,8 @@ GRANT USAGE ON SCHEMA auth TO anon,authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid() TO anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_grant_competition_reward(uuid,text,text,text,integer,uuid) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_promote_competition_waitlist(uuid) TO PUBLIC;
+-- The test caller must be able to resolve the waitlist ID argument; RPC internals remain SECURITY DEFINER.
+GRANT SELECT ON public.competition_waitlist TO authenticated;
 
 -- Anonymous cannot create reward rules.
 SET ROLE anon;
