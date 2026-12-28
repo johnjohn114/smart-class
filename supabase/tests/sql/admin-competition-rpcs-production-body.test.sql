@@ -85,7 +85,7 @@ END $function$;
 
 GRANT USAGE ON SCHEMA auth TO anon,authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid() TO anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.admin_grant_competition_reward(uuid,text,text,integer,uuid) TO PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_grant_competition_reward(uuid,text,text,text,integer,uuid) TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_promote_competition_waitlist(uuid) TO PUBLIC;
 
 -- Anonymous cannot create reward rules.
