@@ -448,6 +448,15 @@ jobs:
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/admin-settle-competition-production-body.test.sql
 
+      - name: Exercise exact Production member self-checkin RPC body and duplicate protection
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE member_competition_checkin_test"
+          psql postgresql://postgres:postgres@localhost:5432/member_competition_checkin_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/checkin-competition-production-body.test.sql
+
       - name: Apply draft and run isolated PostgreSQL integration checks
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
