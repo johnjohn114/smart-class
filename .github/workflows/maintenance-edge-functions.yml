@@ -412,6 +412,15 @@ jobs:
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/close-my-support-ticket-production-body.test.sql
 
+      - name: Exercise exact Production admin video RPC bodies
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE admin_video_rpc_test"
+          psql postgresql://postgres:postgres@localhost:5432/admin_video_rpc_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/admin-video-rpcs-production-body.test.sql
+
       - name: Apply draft and run isolated PostgreSQL integration checks
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
