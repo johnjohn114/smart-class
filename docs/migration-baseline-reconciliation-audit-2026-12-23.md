@@ -5,8 +5,9 @@ Status: **read-only production evidence plus branch-only documentation update. N
 - Supabase project ref: `fsoowongtavlsrwvzbze`
 - Repository branch: `feature/maintenance-backend-hardening-20261220`
 - PR: [#74](https://github.com/johnjohn114/smart-class/pull/74)
-- Branch head reviewed before this documentation update: `cc5cd8e7c9ea08aa51870e0595f6dafa604ae43a`
-- Audit snapshot date: 2026-12-25
+- Branch head rechecked for this documentation update: `617197cf7706a4c5f2fc952d859aec5748b4a59e`
+- Original audit snapshot date: 2026-12-25
+- Read-only follow-up check: 2026-12-28
 
 ## Executive finding
 
@@ -162,3 +163,15 @@ PR #74 now includes a separate test-account isolation draft and test page. This 
 The branch test design uses a database-controlled single-account designation, a no-argument administrator designation RPC that resolves the confirmed active visitor account inside the database, isolated private test competitions/registrations/waitlist/attendance tables, and a listing RPC limited to administrators or the designated account during event maintenance. The direct test page is not linked from normal site navigation. The CI job runs the test-account SQL file against its own fresh PostgreSQL database after applying the base maintenance SQL draft in that disposable environment.
 
 The latest CI result must be read from the exact PR head and is not inferred from prior successful runs. A passing CI run is still not Production migration/deployment evidence.
+
+
+## 5. Read-only follow-up — 2026-12-28
+
+The following Production checks were re-run using catalog/privilege reads only; no SQL writes were issued:
+
+- Hosted migration history still contains the same four recorded versions listed above.
+- `public.app_releases` still grants `anon` and `authenticated` broad table privileges, including SELECT/INSERT/UPDATE/DELETE; `anon` also has TRUNCATE according to effective privilege checks. The candidate forward migration remains unapplied.
+- `public.increment_download_count(uuid)` remains a postgres-owned SECURITY DEFINER function whose body increments the published file counter without checking `auth.uid()`. Effective EXECUTE remains true for PUBLIC, anon, authenticated, and service_role.
+- The branch's isolated test reproduces the anonymous counter mutation and tests a proposed authenticated-only remediation contract. This is test evidence, not a Production fix.
+
+These findings remain release blockers. Do not run the candidate migration or any SQL repair until the exact migration plan, dependencies, backup/recovery path, and production approval are separately confirmed.
