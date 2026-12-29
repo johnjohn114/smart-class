@@ -94,12 +94,33 @@ GRANT EXECUTE ON FUNCTION public.check_activity_badges(uuid) TO authenticated;
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
-DO $$ DECLARE n integer; BEGIN
+DO $
+DECLARE
+  n integer;
+  call_sql text;
+BEGIN
   SELECT count(*) INTO n FROM public.member_data;
   IF n<>1 THEN RAISE EXCEPTION 'active visitor should see own row, got %',n; END IF;
   SELECT count(*) INTO n FROM public.visitor_accounts;
   IF n<>1 THEN RAISE EXCEPTION 'active visitor should see own active account row, got %',n; END IF;
-END $$;
+
+  -- All nine SECURITY DEFINER RPCs must remain callable for an active visitor.
+  FOR call_sql IN
+    SELECT unnest(ARRAY[
+      $SELECT public.checkin_competition('00000000-0000-4000-8000-000000000001','test')$,
+      $SELECT public.close_my_support_ticket('00000000-0000-4000-8000-000000000001')$,
+      $SELECT public.complete_growth_task('test')$,
+      $SELECT public.create_cash_order('00000000-0000-4000-8000-000000000001',1,'test')$,
+      $SELECT public.join_competition_waitlist('00000000-0000-4000-8000-000000000001','test')$,
+      $SELECT public.record_growth_activity()$,
+      $SELECT public.redeem_growth_reward('00000000-0000-4000-8000-000000000001')$,
+      $SELECT public.use_growth_coupon('00000000-0000-4000-8000-000000000001')$,
+      $SELECT public.check_activity_badges('00000000-0000-4000-8000-000000000001')$
+    ])
+  LOOP
+    EXECUTE call_sql;
+  END LOOP;
+END $;
 COMMIT;
 
 UPDATE public.visitor_accounts SET active=false,is_active=false
@@ -108,7 +129,11 @@ WHERE id='11111111-1111-4111-8111-111111111111';
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
-DO $$ DECLARE n integer; BEGIN
+DO $
+DECLARE
+  n integer;
+  call_sql text;
+BEGIN
   SELECT count(*) INTO n FROM public.member_data;
   IF n<>0 THEN RAISE EXCEPTION 'inactive visitor must not see private rows, got %',n; END IF;
   SELECT count(*) INTO n FROM public.visitor_accounts;
@@ -120,14 +145,30 @@ DO $$ DECLARE n integer; BEGIN
   ) THEN
     RAISE EXCEPTION 'inactive visitor account status flags were not visible';
   END IF;
-  BEGIN
-    PERFORM public.record_growth_activity();
-    RAISE EXCEPTION 'inactive visitor must not execute SECURITY DEFINER member RPC';
-  EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM='inactive visitor must not execute SECURITY DEFINER member RPC' THEN RAISE; END IF;
-    IF SQLERRM NOT LIKE '此帳號目前已停用%' THEN RAISE; END IF;
-  END;
-END $$;
+
+  -- Every guarded RPC must reject the disabled visitor before its stub body runs.
+  FOR call_sql IN
+    SELECT unnest(ARRAY[
+      $SELECT public.checkin_competition('00000000-0000-4000-8000-000000000001','test')$,
+      $SELECT public.close_my_support_ticket('00000000-0000-4000-8000-000000000001')$,
+      $SELECT public.complete_growth_task('test')$,
+      $SELECT public.create_cash_order('00000000-0000-4000-8000-000000000001',1,'test')$,
+      $SELECT public.join_competition_waitlist('00000000-0000-4000-8000-000000000001','test')$,
+      $SELECT public.record_growth_activity()$,
+      $SELECT public.redeem_growth_reward('00000000-0000-4000-8000-000000000001')$,
+      $SELECT public.use_growth_coupon('00000000-0000-4000-8000-000000000001')$,
+      $SELECT public.check_activity_badges('00000000-0000-4000-8000-000000000001')$
+    ])
+  LOOP
+    BEGIN
+      EXECUTE call_sql;
+      RAISE EXCEPTION 'disabled visitor unexpectedly executed: %', call_sql;
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM LIKE 'disabled visitor unexpectedly executed:%' THEN RAISE; END IF;
+      IF SQLERRM NOT LIKE '此帳號目前已停用%' THEN RAISE; END IF;
+    END;
+  END LOOP;
+END $;
 COMMIT;
 
 BEGIN;
