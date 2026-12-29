@@ -241,16 +241,17 @@ BEGIN
      OR (payload->>'login_streak')::integer <> 1 THEN
     RAISE EXCEPTION 'FAIL: activity summary is incorrect: %', payload;
   END IF;
-  IF (SELECT count(*) FROM public.growth_activity_days
-      WHERE user_id=auth.uid() AND activity_date=current_date) <> 1 THEN
-    RAISE EXCEPTION 'FAIL: first activity call did not create exactly one day row';
-  END IF;
 END
 $record_activity$;
 RESET ROLE;
 
 DO $record_activity_side_effects$
 BEGIN
+  IF (SELECT count(*) FROM public.growth_activity_days
+      WHERE user_id='00000000-0000-4000-8000-000000000004'
+        AND activity_date=current_date) <> 1 THEN
+    RAISE EXCEPTION 'FAIL: first activity call did not create exactly one day row';
+  END IF;
   IF (SELECT growth_points FROM public.profiles
       WHERE id='00000000-0000-4000-8000-000000000004') <> 58 THEN
     RAISE EXCEPTION 'FAIL: activity achievements did not award expected 8 points';
