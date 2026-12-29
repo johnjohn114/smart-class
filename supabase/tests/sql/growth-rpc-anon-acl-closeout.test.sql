@@ -55,8 +55,8 @@ GRANT EXECUTE ON FUNCTION public.use_growth_coupon(uuid)
   TO PUBLIC, anon, authenticated, service_role;
 
 -- Apply twice to prove the forward-only candidate is idempotent.
-\\ir ../../candidate_sql/growth_rpc_anon_acl_closeout.sql
-\\ir ../../candidate_sql/growth_rpc_anon_acl_closeout.sql
+\ir ../../candidate_sql/growth_rpc_anon_acl_closeout.sql
+\ir ../../candidate_sql/growth_rpc_anon_acl_closeout.sql
 
 DO $assert_acl$
 DECLARE
