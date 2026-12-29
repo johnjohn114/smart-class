@@ -490,6 +490,15 @@ jobs:
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/sql/growth-rpc-anon-acl-closeout.test.sql
 
+      - name: Run current Production Growth RPC body behavior tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE growth_rpc_production_body_test"
+          psql postgresql://postgres:postgres@localhost:5432/growth_rpc_production_body_test \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/sql/growth-rpc-production-body.test.sql
+
       - name: Run growth function authorization regression tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/maintenance_test
