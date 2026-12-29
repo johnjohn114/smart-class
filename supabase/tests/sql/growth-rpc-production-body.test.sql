@@ -536,7 +536,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'FAIL: valid coupon was not marked used'; END IF;
   IF (SELECT used FROM public.coupons
       WHERE id='00000000-0000-4000-8000-000000000061') THEN
-    RAISE EXCEPTION 'FAIL: another user's coupon was modified'; END IF;
+    RAISE EXCEPTION 'FAIL: another user''s coupon was modified'; END IF;
   IF (SELECT used FROM public.coupons
       WHERE id='00000000-0000-4000-8000-000000000062') THEN
     RAISE EXCEPTION 'FAIL: expired coupon was modified'; END IF;
