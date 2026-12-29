@@ -401,8 +401,10 @@ BEGIN
 END
 $download_counter$;
 
+-- Exercise the real task RPC body from the candidate migration with a
+-- positive reward so the test verifies its points/transaction side effects.
 INSERT INTO public.growth_tasks(id,code,title,task_type,requirement_count,reward_points)
-VALUES('00000000-0000-4000-8000-000000000040','profile-check','Profile check','profile_complete',1,0);
+VALUES('00000000-0000-4000-8000-000000000040','profile-check','Profile check','profile_complete',1,7);
 UPDATE public.profiles SET nickname='CI member'
 WHERE id='00000000-0000-4000-8000-000000000002';
 CREATE TEMP TABLE growth_levels(
@@ -438,9 +440,27 @@ BEGIN
   IF public.complete_growth_task('profile-check') IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'FAIL: task RPC resolved the shadow pg_temp.growth_tasks instead of public.growth_tasks';
   END IF;
+  SELECT growth_points INTO points FROM public.profiles WHERE id=auth.uid();
+  IF points <> 22 THEN
+    RAISE EXCEPTION 'FAIL: task completion should award 7 points after the 5-point achievement; got %', points;
+  END IF;
 END
 $member_self$;
 RESET ROLE;
+
+-- A repeated completion in the same one-time cycle must be idempotent:
+-- it may return true, but must not award points or write a second task transaction.
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
+SET ROLE authenticated;
+DO $task_idempotency$
+BEGIN
+  IF public.complete_growth_task('profile-check') IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'FAIL: repeated task completion did not return true';
+  END IF;
+END
+$task_idempotency$;
+RESET ROLE;
+
 DO $task_record$
 BEGIN
   IF NOT EXISTS (
@@ -450,6 +470,21 @@ BEGIN
       AND completed_at IS NOT NULL
   ) THEN
     RAISE EXCEPTION 'FAIL: task completion did not write the public task record';
+  END IF;
+  IF (SELECT growth_points FROM public.profiles
+      WHERE id='00000000-0000-4000-8000-000000000002') <> 22 THEN
+    RAISE EXCEPTION 'FAIL: repeated task completion changed the member point balance';
+  END IF;
+  IF (SELECT count(*) FROM public.growth_point_transactions
+      WHERE user_id='00000000-0000-4000-8000-000000000002'
+        AND source_type='task'
+        AND source_id='00000000-0000-4000-8000-000000000040') <> 1 THEN
+    RAISE EXCEPTION 'FAIL: task completion must create exactly one points transaction';
+  END IF;
+  IF (SELECT count(*) FROM public.notifications
+      WHERE user_id='00000000-0000-4000-8000-000000000002'
+        AND title='🎯 任務完成！') <> 1 THEN
+    RAISE EXCEPTION 'FAIL: task completion must create exactly one completion notification';
   END IF;
 END
 $task_record$;
@@ -516,6 +551,14 @@ SET ROLE authenticated;
 DO $missing_identity_denied$
 DECLARE denied boolean := false;
 BEGIN
+  BEGIN
+    PERFORM public.complete_growth_task('profile-check');
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = '請先登入' THEN denied := true; ELSE RAISE; END IF;
+  END;
+  IF NOT denied THEN RAISE EXCEPTION 'FAIL: task completion accepted a missing auth.uid()'; END IF;
+
+  denied := false;
   BEGIN
     PERFORM public.admin_delete_growth_reward('00000000-0000-4000-8000-000000000010');
   EXCEPTION WHEN OTHERS THEN
