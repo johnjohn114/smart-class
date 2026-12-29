@@ -515,7 +515,7 @@ BEGIN
   payload:=public.use_growth_coupon('00000000-0000-4000-8000-000000000061');
   IF (payload->>'success')::boolean IS DISTINCT FROM false
      OR payload->>'error' <> '無權使用這張優惠券' THEN
-    RAISE EXCEPTION 'FAIL: member used another user's coupon: %',payload;
+    RAISE EXCEPTION 'FAIL: member used a coupon belonging to another user: %',payload;
   END IF;
 
   payload:=public.use_growth_coupon('00000000-0000-4000-8000-000000000062');
