@@ -80,6 +80,17 @@ The real behavior test for `complete_growth_task(text)` now verifies reward poin
 
 Do not add fabricated or snapshot-derived business tests for the four unresolved routines. Next required evidence is a current read-only definition for each routine, including owner, SECURITY DEFINER setting, `search_path`, ACL, and referenced tables/functions. Once obtained, create isolated behavior tests from those exact definitions and separately reconcile service_role / trigger callers. No Production query or change was run during this branch review.
 
+
+### Visitor active-account guard cross-check (2026-12-29)
+
+A read-only Production catalog query confirmed that `public.visitor_accounts` currently has both `active` and `is_active` boolean columns. However, no `public.is_visitor_account_active()` function exists in the current Production catalog.
+
+The branch candidate `202612130001_visitor_secdef_rpc_active_guard.sql` attempts to inject a call to `public.is_visitor_account_active()` into nine SECURITY DEFINER member RPCs, including `record_growth_activity`, `redeem_growth_reward`, and `use_growth_coupon`. The candidate migration does not create that helper itself.
+
+Therefore this candidate cannot be considered deployable as-is: its helper prerequisite must first be defined and reviewed against the authoritative visitor-account status model. Do not run the migration until that prerequisite is supplied and the complete migration is tested in isolation. The current Production definitions of the four Growth RPCs do not contain this active-account guard.
+
+The new isolated Growth RPC body test verifies the current copied function behavior and ACLs; it does not claim disabled-visitor protection. Add a separate disabled-visitor denial assertion only after the helper and forward-fix are defined, so the test encodes the intended secure behavior rather than passing because the current function lacks a guard.
+
 ## Status
 
 - Source-level review: completed for the listed candidate functions and browser call sites.
