@@ -45,7 +45,8 @@ INSERT INTO public.profiles(id,role,growth_points,growth_level,nickname)
 VALUES ('00000000-0000-4000-8000-000000000004','visitor',50,'newbie','Growth RPC test');
 
 -- Exact current Production definition: admin_adjust_growth_points(uuid,integer,text)
-CREATE OR REPLACE FUNCTION public.admin_adjust_growth_points(p_user_id uuid, p_amount integer, p_reason text)
+DROP FUNCTION IF EXISTS public.admin_adjust_growth_points(uuid,integer,text);
+CREATE FUNCTION public.admin_adjust_growth_points(p_user_id uuid, p_amount integer, p_reason text)
 RETURNS integer
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -58,7 +59,8 @@ begin
 end; $function$;
 
 -- Exact current Production definition: record_growth_activity()
-CREATE OR REPLACE FUNCTION public.record_growth_activity()
+DROP FUNCTION IF EXISTS public.record_growth_activity();
+CREATE FUNCTION public.record_growth_activity()
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -75,7 +77,8 @@ begin
 end; $function$;
 
 -- Exact current Production definition: redeem_growth_reward(uuid)
-CREATE OR REPLACE FUNCTION public.redeem_growth_reward(p_reward_id uuid)
+DROP FUNCTION IF EXISTS public.redeem_growth_reward(uuid);
+CREATE FUNCTION public.redeem_growth_reward(p_reward_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -186,7 +189,8 @@ end;
 $function$;
 
 -- Exact current Production definition: use_growth_coupon(uuid)
-CREATE OR REPLACE FUNCTION public.use_growth_coupon(p_coupon_id uuid)
+DROP FUNCTION IF EXISTS public.use_growth_coupon(uuid);
+CREATE FUNCTION public.use_growth_coupon(p_coupon_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -210,6 +214,17 @@ begin
   return jsonb_build_object('success',true,'coupon_id',v_coupon.id,'code',v_coupon.code,'used_at',now());
 end;
 $function$;
+
+-- Dropping fixture stubs resets ACLs. Reapply the intended post-hardening
+-- API allowlist to the copied Production bodies explicitly.
+REVOKE EXECUTE ON FUNCTION public.admin_adjust_growth_points(uuid,integer,text) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.record_growth_activity() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.redeem_growth_reward(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.use_growth_coupon(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_adjust_growth_points(uuid,integer,text) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.record_growth_activity() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.redeem_growth_reward(uuid) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.use_growth_coupon(uuid) TO authenticated, service_role;
 
 INSERT INTO public.growth_achievements(id,active,achievement_type,requirement_count,reward_points,title)
 VALUES ('00000000-0000-4000-8000-000000000030',true,'active_days',1,3,'CI activity achievement');
@@ -288,7 +303,7 @@ BEGIN
   BEGIN
     PERFORM public.record_growth_activity();
   EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM='請先登入' THEN denied:=true; ELSE RAISE; END IF;
+    IF SQLSTATE='42501' OR SQLERRM='請先登入' THEN denied:=true; ELSE RAISE; END IF;
   END;
   IF NOT denied THEN RAISE EXCEPTION 'FAIL: anonymous activity call was accepted'; END IF;
 END
@@ -534,15 +549,45 @@ $use_coupon_side_effects$;
 SELECT set_config('request.jwt.claim.sub','',false);
 SET ROLE anon;
 DO $use_coupon_anon$
-DECLARE payload jsonb;
+DECLARE denied boolean:=false;
 BEGIN
+  BEGIN
+    PERFORM public.use_growth_coupon('00000000-0000-4000-8000-000000000060');
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLSTATE='42501' THEN denied:=true; ELSE RAISE; END IF;
+  END;
+  IF NOT denied THEN RAISE EXCEPTION 'FAIL: anon retained coupon-use EXECUTE'; END IF;
+END
+$use_coupon_anon$;
+RESET ROLE;
+
+-- Authenticated SQL role with no user identity reaches the body-level guard.
+SET ROLE authenticated;
+DO $missing_identity$
+DECLARE payload jsonb; denied boolean:=false;
+BEGIN
+  BEGIN
+    PERFORM public.record_growth_activity();
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM='請先登入' THEN denied:=true; ELSE RAISE; END IF;
+  END;
+  IF NOT denied THEN RAISE EXCEPTION 'FAIL: record activity accepted NULL auth.uid()'; END IF;
+
+  denied:=false;
+  BEGIN
+    PERFORM public.redeem_growth_reward('00000000-0000-4000-8000-000000000050');
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM='請先登入' THEN denied:=true; ELSE RAISE; END IF;
+  END;
+  IF NOT denied THEN RAISE EXCEPTION 'FAIL: reward redemption accepted NULL auth.uid()'; END IF;
+
   payload:=public.use_growth_coupon('00000000-0000-4000-8000-000000000060');
   IF (payload->>'success')::boolean IS DISTINCT FROM false
      OR payload->>'error' <> '請先登入' THEN
-    RAISE EXCEPTION 'FAIL: anonymous coupon-use call did not fail closed: %',payload;
+    RAISE EXCEPTION 'FAIL: coupon use did not reject NULL auth.uid(): %',payload;
   END IF;
 END
-$use_coupon_anon$;
+$missing_identity$;
 RESET ROLE;
 
 DO $acl$
