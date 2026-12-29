@@ -402,14 +402,14 @@ $redeem_reward_success$;
 RESET ROLE;
 
 DO $redeem_reward_side_effects$
-DECLARE coupon_id uuid;
+DECLARE redeemed_coupon_id uuid;
 BEGIN
-  SELECT coupon_id INTO coupon_id
-  FROM public.growth_reward_redemptions
-  WHERE reward_id='00000000-0000-4000-8000-000000000050'
-    AND user_id='00000000-0000-4000-8000-000000000004'
-    AND status='redeemed';
-  IF coupon_id IS NULL THEN RAISE EXCEPTION 'FAIL: redemption did not link a coupon'; END IF;
+  SELECT grr.coupon_id INTO redeemed_coupon_id
+  FROM public.growth_reward_redemptions AS grr
+  WHERE grr.reward_id='00000000-0000-4000-8000-000000000050'
+    AND grr.user_id='00000000-0000-4000-8000-000000000004'
+    AND grr.status='redeemed';
+  IF redeemed_coupon_id IS NULL THEN RAISE EXCEPTION 'FAIL: redemption did not link a coupon'; END IF;
   IF (SELECT growth_points FROM public.profiles
       WHERE id='00000000-0000-4000-8000-000000000004') <> 56 THEN
     RAISE EXCEPTION 'FAIL: redemption did not deduct exactly 7 points';
@@ -426,7 +426,7 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.coupons
-    WHERE id=coupon_id AND user_id='00000000-0000-4000-8000-000000000004'
+    WHERE id=redeemed_coupon_id AND user_id='00000000-0000-4000-8000-000000000004'
       AND discount='10% off' AND expires_at>now()
   ) THEN RAISE EXCEPTION 'FAIL: reward coupon fields are incorrect'; END IF;
   IF (SELECT count(*) FROM public.notifications
