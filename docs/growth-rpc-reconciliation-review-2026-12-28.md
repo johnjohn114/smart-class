@@ -48,6 +48,38 @@ Reviewed:
 - Verify trigger callers and trusted backend callers continue to work after internal-helper ACL changes.
 - Keep all tests isolated from Production data.
 
+
+## Follow-up: source-of-truth and fixture gap (2026-12-29)
+
+A second pass checked every active file in `supabase/migrations/`, the Growth authorization test, the sequential Growth/default-privileges test, and browser RPC call sites.
+
+### Definitions that are present in active migrations
+
+- `202611160001_growth_function_authorization_hardening.sql` defines `admin_delete_growth_reward`, `admin_upsert_growth_reward`, `_refresh_growth_level_internal`, `refresh_growth_level`, `complete_growth_task`, `award_growth_points`, `check_growth_achievements`, and `check_activity_badges`.
+- `20261201193143_fix_profile_growth_protection.sql` replaces `protect_profile_fields` and adjusts grants for `award_growth_points`, `refresh_growth_level`, `check_growth_achievements`, and trigger functions.
+- `20261202003649_growth_reward_admin_null_guard.sql` replaces the admin reward create/delete routines; it does not define member redemption.
+
+### Definitions not established by the active migration set
+
+The active migration files do not provide current function bodies for:
+
+- `record_growth_activity()`
+- `redeem_growth_reward(uuid)`
+- `use_growth_coupon(uuid)`
+- `admin_adjust_growth_points(uuid, integer, text)`
+
+The 2026-11-08 schema snapshot contains historical definitions / call-graph evidence, but it is not proof of the current hosted definitions. The current frontend confirms these RPC call sites exist, but frontend calls do not establish server-side authorization or side-effect behavior. The exact live definitions must be obtained from an authorized, read-only Production catalog export or another demonstrably current source before writing business-behavior tests or replacing these routines.
+
+### Existing test coverage limitation
+
+`growth-function-authorization.test.sql` creates disposable placeholder functions for several catalog signatures, including `record_growth_activity`, `redeem_growth_reward`, `use_growth_coupon`, and `admin_adjust_growth_points`, so the ACL matrix can test grants and revokes. Those placeholder bodies do not test business authorization, point deductions, coupon redemption, activity recording, or admin point adjustments.
+
+The real behavior test for `complete_growth_task(text)` now verifies reward points, one transaction, one notification, and repeat-call idempotency. The separate `admin-apply-competition-rewards-production-body.test.sql` already covers its named competition reward routines using copied function bodies; it should not be duplicated. Its copied-body test is still not a live Production invocation.
+
+### Decision
+
+Do not add fabricated or snapshot-derived business tests for the four unresolved routines. Next required evidence is a current read-only definition for each routine, including owner, SECURITY DEFINER setting, `search_path`, ACL, and referenced tables/functions. Once obtained, create isolated behavior tests from those exact definitions and separately reconcile service_role / trigger callers. No Production query or change was run during this branch review.
+
 ## Status
 
 - Source-level review: completed for the listed candidate functions and browser call sites.
