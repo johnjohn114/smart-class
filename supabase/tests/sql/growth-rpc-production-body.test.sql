@@ -481,7 +481,7 @@ BEGIN
   BEGIN
     PERFORM public.redeem_growth_reward('00000000-0000-4000-8000-000000000050');
   EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM='請先登入' THEN denied:=true; ELSE RAISE; END IF;
+    IF SQLSTATE='42501' THEN denied:=true; ELSE RAISE; END IF;
   END;
   IF NOT denied THEN RAISE EXCEPTION 'FAIL: anonymous reward redemption was accepted'; END IF;
 END
