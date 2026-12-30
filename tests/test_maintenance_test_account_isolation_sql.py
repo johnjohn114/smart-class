@@ -101,7 +101,7 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
             r"INSERT\s+INTO\s+public\.competition_registrations",
         )
         production_dml = re.compile(
-            r"(?im)^\\s*(?:INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+public\\.competition_(?:registrations|waitlist|attendance)\\b"
+            r"(?im)^\s*(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+public\.competition_(?:registrations|waitlist|attendance)\b"
         )
         self.assertIsNone(production_dml.search(member_flow))
         self.assertIsNotNone(production_dml.search(
