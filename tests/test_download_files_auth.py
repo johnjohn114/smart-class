@@ -12,7 +12,7 @@ class DownloadFilesAuthTests(unittest.TestCase):
 
     def function_body(self, name):
         match = re.search(
-            rf"async function {re.escape(name)}\\(\\)\\s*\\{{([\\s\\S]*?)(?=\\n(?:async )?function |\\Z)",
+            rf"async function {re.escape(name)}\(\)\s*\{{([\s\S]*?)(?=\n(?:async )?function |\Z)",
             self.app,
         )
         self.assertIsNotNone(match, f"Missing function: {name}")
