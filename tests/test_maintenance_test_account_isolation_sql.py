@@ -100,10 +100,19 @@ class MaintenanceTestAccountIsolationTests(unittest.TestCase):
             admin_block,
             r"INSERT\s+INTO\s+public\.competition_registrations",
         )
-        self.assertNotRegex(
-            member_flow,
-            r"(?:INSERT\\s+INTO|UPDATE\\s+public\\.|DELETE\\s+FROM)\\s+public\\.competition_(?:registrations|waitlist|attendance)",
+        production_dml = re.compile(
+            r"(?im)^\\s*(?:INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+public\\.competition_(?:registrations|waitlist|attendance)\\b"
         )
+        self.assertIsNone(production_dml.search(member_flow))
+        self.assertIsNotNone(production_dml.search(
+            "INSERT INTO public.competition_registrations(id) VALUES('fixture');"
+        ), "guard must detect a production-table INSERT")
+        self.assertIsNotNone(production_dml.search(
+            "UPDATE public.competition_waitlist SET id=id;"
+        ), "guard must detect a production-table UPDATE")
+        self.assertIsNotNone(production_dml.search(
+            "DELETE FROM public.competition_attendance WHERE id='fixture';"
+        ), "guard must detect a production-table DELETE")
         self.assertIn("maintenance_test_register(first_test_id)", self.test_sql)
         self.assertIn("maintenance_test_join_waitlist(second_test_id)", self.test_sql)
         self.assertIn("maintenance_test_checkin(first_test_id)", self.test_sql)
