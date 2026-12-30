@@ -90,7 +90,9 @@ INSERT INTO public.profiles(id, role) VALUES
   ('20000000-0000-4000-8000-000000000005', 'admin');
 INSERT INTO public.visitor_accounts(id, active, is_active) VALUES
   ('20000000-0000-4000-8000-000000000002', true, true),
-  ('20000000-0000-4000-8000-000000000003', false, false);
+  ('20000000-0000-4000-8000-000000000003', false, false),
+  -- Even matching flags must not grant the counter to a non-visitor profile.
+  ('20000000-0000-4000-8000-000000000004', true, true);
 
 CREATE SCHEMA IF NOT EXISTS private;
 CREATE OR REPLACE FUNCTION private.maintenance_scope_is_active(p_scope text)
@@ -116,8 +118,11 @@ BEGIN
     SELECT 1 FROM public.profiles AS p
      WHERE p.id = v_user_id AND p.role = 'admin'
   ) AND NOT EXISTS (
-    SELECT 1 FROM public.visitor_accounts AS va
-     WHERE va.id = v_user_id
+    SELECT 1
+      FROM public.profiles AS p
+      JOIN public.visitor_accounts AS va ON va.id = p.id
+     WHERE p.id = v_user_id
+       AND p.role = 'visitor'
        AND va.active IS TRUE
        AND va.is_active IS TRUE
   ) THEN
