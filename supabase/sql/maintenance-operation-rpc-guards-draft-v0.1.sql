@@ -560,28 +560,45 @@ begin
 end $function$;
 
 -- increment_download_count: downloads_app
+-- Only active visitor accounts and administrators may increment counters.
 CREATE OR REPLACE FUNCTION public.increment_download_count(p_file_id uuid)
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+DECLARE
+  v_user_id uuid := auth.uid();
 BEGIN
-  IF auth.uid() IS NULL THEN
-    RAISE EXCEPTION '請先登入會員帳號';
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION '請先登入會員帳號'
+      USING ERRCODE = '42501';
   END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles AS p
+     WHERE p.id = v_user_id AND p.role = 'admin'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM public.visitor_accounts AS va
+     WHERE va.id = v_user_id
+       AND va.active IS TRUE
+       AND va.is_active IS TRUE
+  ) THEN
+    RAISE EXCEPTION '僅啟用中的訪客帳號與管理員可以執行此操作'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF private.maintenance_scope_is_active('downloads_app') THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
       MESSAGE = 'MAINTENANCE_ACTIVE',
       DETAIL = 'downloads_app';
   END IF;
+
   UPDATE public.download_files
-  SET
-    download_count = COALESCE(download_count, 0) + 1,
-    updated_at = now()
-  WHERE id = p_file_id
-    AND published = true;
+  SET download_count = COALESCE(download_count, 0) + 1,
+      updated_at = now()
+  WHERE id = p_file_id AND published = true;
 END;
 $function$;
 
