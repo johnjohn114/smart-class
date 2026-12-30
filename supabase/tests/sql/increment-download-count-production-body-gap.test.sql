@@ -198,7 +198,7 @@ RESET ROLE;
 DO $authorized_roles_contract$
 BEGIN
   IF (SELECT download_count FROM public.download_files
-      WHERE id='100000000-0000-4000-8000-000000000001') <> 3 THEN
+      WHERE id='10000000-0000-4000-8000-000000000001') <> 3 THEN
     RAISE EXCEPTION 'Only active visitor and admin increments should succeed';
   END IF;
 END
