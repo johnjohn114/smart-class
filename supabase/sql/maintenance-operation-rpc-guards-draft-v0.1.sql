@@ -579,8 +579,11 @@ BEGIN
     SELECT 1 FROM public.profiles AS p
      WHERE p.id = v_user_id AND p.role = 'admin'
   ) AND NOT EXISTS (
-    SELECT 1 FROM public.visitor_accounts AS va
-     WHERE va.id = v_user_id
+    SELECT 1
+      FROM public.profiles AS p
+      JOIN public.visitor_accounts AS va ON va.id = p.id
+     WHERE p.id = v_user_id
+       AND p.role = 'visitor'
        AND va.active IS TRUE
        AND va.is_active IS TRUE
   ) THEN
