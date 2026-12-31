@@ -58,7 +58,9 @@ class VisitorAccountActivationTests(unittest.TestCase):
             with self.subTest(function=function):
                 self.assertIn(f"'{function}'", source)
         self.assertIn("public.is_visitor_account_active()", source)
-        self.assertIn("pg_get_functiondef(target.oid)", source)
+        self.assertIn("-- Explicit forward definitions for the nine authenticated SECURITY DEFINER RPCs.", source)
+        self.assertEqual(source.count("IF NOT public.is_visitor_account_active() THEN"), 9)
+        self.assertNotIn("pg_get_functiondef(target.oid)", source)
 
     def test_disabled_visitor_can_still_read_own_status_row(self):
         migration = (
