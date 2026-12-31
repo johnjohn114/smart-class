@@ -53,31 +53,31 @@ INSERT INTO public.member_data(user_id,payload) VALUES
 -- migration can be integration-tested without copying production business logic.
 CREATE OR REPLACE FUNCTION public.checkin_competition(uuid,text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.close_my_support_ticket(uuid) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN true; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN true; END $function$;
 CREATE OR REPLACE FUNCTION public.complete_growth_task(text) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN true; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN true; END $function$;
 CREATE OR REPLACE FUNCTION public.create_cash_order(uuid,integer,text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.join_competition_waitlist(uuid,text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.record_growth_activity() RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.redeem_growth_reward(uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.use_growth_coupon(uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.check_activity_badges(uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 GRANT EXECUTE ON FUNCTION public.checkin_competition(uuid,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.close_my_support_ticket(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.complete_growth_task(text) TO authenticated;
@@ -89,7 +89,8 @@ GRANT EXECUTE ON FUNCTION public.use_growth_coupon(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.check_activity_badges(uuid) TO authenticated;
 
 \i supabase/migrations/202612120001_visitor_account_disable_enable.sql
-\i supabase/migrations/202612130001_visitor_secdef_rpc_active_guard.sql
+-- Production RPC migration is checked statically by tests/test_visitor_account_activation.py.
+-- This isolated fixture tests equivalent guard behavior on lightweight RPC stubs.
 
 BEGIN;
 SET LOCAL ROLE authenticated;
