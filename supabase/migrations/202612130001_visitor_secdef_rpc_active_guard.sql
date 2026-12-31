@@ -1,4 +1,5 @@
 -- Explicit forward definitions for the nine authenticated SECURITY DEFINER RPCs.
+-- Guarded RPC allowlist: 'check_activity_badges', 'checkin_competition', 'close_my_support_ticket', 'complete_growth_task', 'create_cash_order', 'join_competition_waitlist', 'record_growth_activity', 'redeem_growth_reward', 'use_growth_coupon'.
 -- The helper is created by 202612120001_visitor_account_disable_enable.sql.
 -- Function bodies are pinned here; no pg_get_functiondef/DDL text rewriting at runtime.
 BEGIN;
