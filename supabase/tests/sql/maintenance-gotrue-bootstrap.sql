@@ -40,6 +40,20 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   role text NOT NULL CHECK (role IN ('admin', 'visitor'))
 );
 
+-- Minimal event-operation tables required by the maintenance SQL draft's
+-- fail-closed preflight. These are disposable integration fixtures, not schema
+-- definitions for Production.
+CREATE TABLE IF NOT EXISTS public.competition_registrations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid()
+);
+CREATE TABLE IF NOT EXISTS public.competition_waitlist (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid()
+);
+CREATE TABLE IF NOT EXISTS public.competition_attendance (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL
+);
+
 -- Mirror the production helper's essential behavior: admin status is read
 -- from profiles for the authenticated auth.uid(), never from client input.
 CREATE OR REPLACE FUNCTION public.is_admin()

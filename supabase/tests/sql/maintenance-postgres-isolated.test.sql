@@ -47,8 +47,9 @@ AS $$
 $$;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
 
--- Apply the exact draft under test. This runs only in the ephemeral CI database.
-\ir ../../migrations/20261117121103_maintenance_system_initial.sql
+-- Apply the archived legacy six-table migration for compatibility regression only.
+-- This harness is isolated CI and is not the current six-table draft.
+\ir ../../archive/migrations/20261117121103_maintenance_system_initial.sql
 
 DO $$
 BEGIN

@@ -12,7 +12,7 @@ import re
 import sys
 from pathlib import Path
 
-SQL_PATH = Path("supabase/migrations/20261117121103_maintenance_system_initial.sql")
+SQL_PATH = Path("supabase/archive/migrations/20261117121103_maintenance_system_initial.sql")
 TABLES = (
     "maintenance_scopes", "maintenance_events", "maintenance_event_private_notes",
     "maintenance_event_scopes", "maintenance_audit_logs", "maintenance_idempotency",

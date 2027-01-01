@@ -3,6 +3,18 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function headers(){const h={apikey:SUPABASE_ANON_KEY,'Content-Type':'application/json',Prefer:'return=representation'};const token=localStorage.getItem('access_token');if(token)h.Authorization='Bearer '+token;return h}
+function currentAuthUserId(){
+ const token=localStorage.getItem('access_token');
+ if(!token)return null;
+ try{
+  const part=token.split('.')[1];
+  if(!part)return null;
+  const base64=part.replace(/-/g,'+').replace(/_/g,'/');
+  const padded=base64+'='.repeat((4-base64.length%4)%4);
+  const claims=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(padded),c=>c.charCodeAt(0))));
+  return typeof claims.sub==='string'&&claims.sub?claims.sub:null;
+ }catch(e){return null}
+}
 function msg(t){$('appReleaseMsg').textContent=t}
 async function load(){
  const r=await fetch(SUPABASE_URL+'/rest/v1/app_releases?select=*&order=version_code.desc',{headers:headers()});
@@ -20,7 +32,8 @@ async function save(){
  const id=$('releaseId').value,code=Number($('releaseVersionCode').value),name=$('releaseVersionName').value.trim(),notes=$('releaseNotes').value.trim(),url=$('releaseApkUrl').value.trim(),published=$('releasePublished').checked;
  if(!Number.isInteger(code)||code<1||!name||!url){msg('請填寫有效的 versionCode、版本號及 APK 下載網址。');return}
  try{const u=new URL(url);if(u.protocol!=='https:')throw new Error()}catch(e){msg('APK 下載網址必須是有效的 HTTPS 網址。');return}
- const body={version_code:code,version_name:name,release_notes:notes,apk_url:url,published,published_at:published?new Date().toISOString():null,created_by:localStorage.getItem('admin_user_id')||null};
+ const body={version_code:code,version_name:name,release_notes:notes,apk_url:url,published,published_at:published?new Date().toISOString():null};
+ if(!id)body.created_by=currentAuthUserId();
  const r=await fetch(SUPABASE_URL+'/rest/v1/app_releases'+(id?'?id=eq.'+encodeURIComponent(id):''),{method:id?'PATCH':'POST',headers:headers(),body:JSON.stringify(body)});
  if(!r.ok){const d=await r.json().catch(()=>({}));msg('儲存失敗：'+(d.message||d.details||'請確認管理員權限、SQL 與 versionCode 是否重複。'));return}
  msg('✅ 已儲存版本資訊。');clear();await load();

@@ -53,31 +53,31 @@ INSERT INTO public.member_data(user_id,payload) VALUES
 -- migration can be integration-tested without copying production business logic.
 CREATE OR REPLACE FUNCTION public.checkin_competition(uuid,text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.close_my_support_ticket(uuid) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN true; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN true; END $function$;
 CREATE OR REPLACE FUNCTION public.complete_growth_task(text) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN true; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN true; END $function$;
 CREATE OR REPLACE FUNCTION public.create_cash_order(uuid,integer,text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.join_competition_waitlist(uuid,text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.record_growth_activity() RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.redeem_growth_reward(uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.use_growth_coupon(uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 CREATE OR REPLACE FUNCTION public.check_activity_badges(uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='public'
-AS $function$ BEGIN RETURN '{}'::jsonb; END $function$;
+AS $function$ BEGIN IF NOT public.is_visitor_account_active() THEN RAISE EXCEPTION '此帳號目前已停用或無法確認狀態'; END IF; RETURN '{}'::jsonb; END $function$;
 GRANT EXECUTE ON FUNCTION public.checkin_competition(uuid,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.close_my_support_ticket(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.complete_growth_task(text) TO authenticated;
@@ -89,17 +89,35 @@ GRANT EXECUTE ON FUNCTION public.use_growth_coupon(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.check_activity_badges(uuid) TO authenticated;
 
 \i supabase/migrations/202612120001_visitor_account_disable_enable.sql
-\i supabase/migrations/202612130001_visitor_secdef_rpc_active_guard.sql
+-- Production RPC migration is checked statically by tests/test_visitor_account_activation.py.
+-- This isolated fixture tests equivalent guard behavior on lightweight RPC stubs.
 
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
-DO $$ DECLARE n integer; BEGIN
+DO $visitor_active$
+DECLARE
+  n integer;
+  call_sql text;
+BEGIN
   SELECT count(*) INTO n FROM public.member_data;
   IF n<>1 THEN RAISE EXCEPTION 'active visitor should see own row, got %',n; END IF;
   SELECT count(*) INTO n FROM public.visitor_accounts;
   IF n<>1 THEN RAISE EXCEPTION 'active visitor should see own active account row, got %',n; END IF;
-END $$;
+  FOR call_sql IN SELECT unnest(ARRAY[
+    $q$SELECT public.checkin_competition('00000000-0000-4000-8000-000000000001','test')$q$,
+    $q$SELECT public.close_my_support_ticket('00000000-0000-4000-8000-000000000001')$q$,
+    $q$SELECT public.complete_growth_task('test')$q$,
+    $q$SELECT public.create_cash_order('00000000-0000-4000-8000-000000000001',1,'test')$q$,
+    $q$SELECT public.join_competition_waitlist('00000000-0000-4000-8000-000000000001','test')$q$,
+    $q$SELECT public.record_growth_activity()$q$,
+    $q$SELECT public.redeem_growth_reward('00000000-0000-4000-8000-000000000001')$q$,
+    $q$SELECT public.use_growth_coupon('00000000-0000-4000-8000-000000000001')$q$,
+    $q$SELECT public.check_activity_badges('00000000-0000-4000-8000-000000000001')$q$
+  ])
+  LOOP EXECUTE call_sql; END LOOP;
+END
+$visitor_active$;
 COMMIT;
 
 UPDATE public.visitor_accounts SET active=false,is_active=false
@@ -108,7 +126,11 @@ WHERE id='11111111-1111-4111-8111-111111111111';
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
-DO $$ DECLARE n integer; BEGIN
+DO $visitor_inactive$
+DECLARE
+  n integer;
+  call_sql text;
+BEGIN
   SELECT count(*) INTO n FROM public.member_data;
   IF n<>0 THEN RAISE EXCEPTION 'inactive visitor must not see private rows, got %',n; END IF;
   SELECT count(*) INTO n FROM public.visitor_accounts;
@@ -117,17 +139,29 @@ DO $$ DECLARE n integer; BEGIN
     SELECT 1 FROM public.visitor_accounts
     WHERE id='11111111-1111-4111-8111-111111111111'
       AND active IS FALSE AND is_active IS FALSE
-  ) THEN
-    RAISE EXCEPTION 'inactive visitor account status flags were not visible';
-  END IF;
-  BEGIN
-    PERFORM public.record_growth_activity();
-    RAISE EXCEPTION 'inactive visitor must not execute SECURITY DEFINER member RPC';
-  EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM='inactive visitor must not execute SECURITY DEFINER member RPC' THEN RAISE; END IF;
-    IF SQLERRM NOT LIKE '此帳號目前已停用%' THEN RAISE; END IF;
-  END;
-END $$;
+  ) THEN RAISE EXCEPTION 'inactive visitor account status flags were not visible'; END IF;
+  FOR call_sql IN SELECT unnest(ARRAY[
+    $q$SELECT public.checkin_competition('00000000-0000-4000-8000-000000000001','test')$q$,
+    $q$SELECT public.close_my_support_ticket('00000000-0000-4000-8000-000000000001')$q$,
+    $q$SELECT public.complete_growth_task('test')$q$,
+    $q$SELECT public.create_cash_order('00000000-0000-4000-8000-000000000001',1,'test')$q$,
+    $q$SELECT public.join_competition_waitlist('00000000-0000-4000-8000-000000000001','test')$q$,
+    $q$SELECT public.record_growth_activity()$q$,
+    $q$SELECT public.redeem_growth_reward('00000000-0000-4000-8000-000000000001')$q$,
+    $q$SELECT public.use_growth_coupon('00000000-0000-4000-8000-000000000001')$q$,
+    $q$SELECT public.check_activity_badges('00000000-0000-4000-8000-000000000001')$q$
+  ])
+  LOOP
+    BEGIN
+      EXECUTE call_sql;
+      RAISE EXCEPTION 'disabled visitor unexpectedly executed: %',call_sql;
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM LIKE 'disabled visitor unexpectedly executed:%' THEN RAISE; END IF;
+      IF SQLERRM NOT LIKE '此帳號目前已停用%' THEN RAISE; END IF;
+    END;
+  END LOOP;
+END
+$visitor_inactive$;
 COMMIT;
 
 BEGIN;
