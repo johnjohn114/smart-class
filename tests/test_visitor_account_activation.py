@@ -79,6 +79,9 @@ class VisitorAccountActivationTests(unittest.TestCase):
             / "202612120001_visitor_account_disable_enable.sql"
         ).read_text(encoding="utf-8")
         self.assertIn("CHECK (active = is_active)", migration)
+        self.assertIn("visitor_accounts_active_flags_match", migration)
+        self.assertIn("pg_catalog.pg_get_constraintdef", migration)
+        self.assertIn("PRECONDITION_FAILED", migration)
         self.assertIn("SECURITY DEFINER", migration)
         self.assertIn("RESTRICTIVE FOR ALL TO authenticated", migration)
         self.assertIn("public.is_visitor_account_active()", migration)
