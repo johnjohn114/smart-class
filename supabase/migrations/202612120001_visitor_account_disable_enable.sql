@@ -5,9 +5,30 @@ UPDATE public.visitor_accounts
 SET is_active = active
 WHERE is_active IS DISTINCT FROM active;
 
-ALTER TABLE public.visitor_accounts
-  ADD CONSTRAINT visitor_accounts_active_flags_match
-  CHECK (active = is_active);
+-- Re-runnable guard: do not fail if this named constraint was already installed.
+-- If the name exists with a different definition, stop rather than silently
+-- accepting an unrelated constraint.
+DO $constraint$
+DECLARE
+  existing_definition text;
+BEGIN
+  SELECT pg_catalog.pg_get_constraintdef(con.oid)
+    INTO existing_definition
+    FROM pg_catalog.pg_constraint AS con
+   WHERE con.conrelid = 'public.visitor_accounts'::regclass
+     AND con.conname = 'visitor_accounts_active_flags_match';
+
+  IF existing_definition IS NULL THEN
+    ALTER TABLE public.visitor_accounts
+      ADD CONSTRAINT visitor_accounts_active_flags_match
+      CHECK (active = is_active);
+  ELSIF existing_definition NOT ILIKE '%CHECK ((active = is_active))%' THEN
+    RAISE EXCEPTION
+      'PRECONDITION_FAILED: visitor_accounts_active_flags_match exists with an unexpected definition: %',
+      existing_definition;
+  END IF;
+END;
+$constraint$;
 
 CREATE OR REPLACE FUNCTION public.is_visitor_account_active()
 RETURNS boolean
