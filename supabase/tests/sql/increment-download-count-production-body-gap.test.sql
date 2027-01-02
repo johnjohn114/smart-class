@@ -8,6 +8,12 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='anon') THEN
     CREATE ROLE anon NOLOGIN;
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='authenticated') THEN
+    CREATE ROLE authenticated NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='service_role') THEN
+    CREATE ROLE service_role NOLOGIN;
+  END IF;
 END
 $roles$;
 
@@ -54,30 +60,8 @@ $confirm_gap$;
 
 SELECT 'CONFIRMED: exact Production body permits anon to increment a published file counter' AS result;
 
-
--- Apply the forward migration in this disposable database and verify its contract.
-DO $auth_fixture$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='authenticated') THEN
-    CREATE ROLE authenticated NOLOGIN;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='service_role') THEN
-    CREATE ROLE service_role NOLOGIN;
-  END IF;
-END
-$auth_fixture$;
-
+-- Create the auth/profile fixtures required by the candidate forward migration.
 CREATE SCHEMA IF NOT EXISTS auth;
-CREATE SCHEMA IF NOT EXISTS private;
-CREATE OR REPLACE FUNCTION private.maintenance_scope_is_active(p_scope text)
-RETURNS boolean
-LANGUAGE sql
-STABLE
-AS $maintenance$
-  SELECT p_scope = 'downloads_app'
-     AND COALESCE(current_setting('test.maintenance_downloads_app', true), 'off') = 'on'
-$maintenance$;
-
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid
 LANGUAGE sql
@@ -109,9 +93,77 @@ INSERT INTO public.visitor_accounts(id, active, is_active) VALUES
   ('20000000-0000-4000-8000-000000000006', true, false),
   ('20000000-0000-4000-8000-000000000007', false, true);
 
+-- The helper is intentionally absent at install time. The RPC must install
+-- safely, then fail closed without mutating counters until the maintenance
+-- subsystem is installed.
 \ir ../../migrations/202701020001_increment_download_count_auth_guard.sql
 
-DO $acl_contract$
+DO $missing_guard$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = 'public.increment_download_count(uuid)'::regprocedure
+      AND pg_get_userbyid(p.proowner) = 'postgres'
+      AND p.prosecdef IS TRUE
+      AND p.proconfig @> ARRAY['search_path=""']
+  ) THEN
+    RAISE EXCEPTION 'RPC must be SECURITY DEFINER, postgres-owned and use an empty search_path';
+  END IF;
+END
+$missing_guard$;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000002', false);
+DO $guard_unavailable$
+BEGIN
+  BEGIN
+    PERFORM public.increment_download_count('10000000-0000-4000-8000-000000000001');
+    RAISE EXCEPTION 'RPC unexpectedly succeeded without maintenance helper';
+  EXCEPTION WHEN SQLSTATE '55000' THEN
+    IF SQLERRM <> 'MAINTENANCE_GUARD_UNAVAILABLE' THEN RAISE; END IF;
+  END;
+END
+$guard_unavailable$;
+RESET ROLE;
+
+DO $no_mutation_without_guard$
+BEGIN
+  IF (SELECT download_count FROM public.download_files
+      WHERE id='10000000-0000-4000-8000-000000000001') <> 1 THEN
+    RAISE EXCEPTION 'Missing maintenance helper must not permit counter mutation';
+  END IF;
+END
+$no_mutation_without_guard$;
+
+-- Install the trusted helper as postgres with the same security contract as
+-- the maintenance subsystem. Direct client EXECUTE remains revoked.
+CREATE OR REPLACE FUNCTION private.maintenance_scope_is_active(p_scope text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $maintenance$
+  SELECT p_scope = 'downloads_app'
+     AND COALESCE(pg_catalog.current_setting('test.maintenance_downloads_app', true), 'off') = 'on'
+$maintenance$;
+REVOKE ALL ON FUNCTION private.maintenance_scope_is_active(text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+DO $helper_acl$
+BEGIN
+  IF has_function_privilege('postgres', 'private.maintenance_scope_is_active(text)', 'EXECUTE') IS NOT TRUE THEN
+    RAISE EXCEPTION 'postgres must execute the maintenance helper';
+  END IF;
+  IF has_function_privilege('anon', 'private.maintenance_scope_is_active(text)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'private.maintenance_scope_is_active(text)', 'EXECUTE')
+     OR has_function_privilege('service_role', 'private.maintenance_scope_is_active(text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Client and service roles must not directly execute the maintenance helper';
+  END IF;
+END
+$helper_acl$;
+
+DO $rpc_acl$
 BEGIN
   IF has_function_privilege('anon', 'public.increment_download_count(uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'anon must not have EXECUTE after hardening';
@@ -123,7 +175,7 @@ BEGIN
     RAISE EXCEPTION 'authenticated must retain EXECUTE for in-function role validation';
   END IF;
 END
-$acl_contract$;
+$rpc_acl$;
 
 -- Active visitor account is allowed.
 SET ROLE authenticated;
@@ -224,18 +276,16 @@ BEGIN
 END
 $authorized_roles_contract$;
 
--- Anonymous role cannot execute the function after the proposed ACL change.
 SET ROLE anon;
 DO $anon_denial$
 BEGIN
   BEGIN
     PERFORM public.increment_download_count('10000000-0000-4000-8000-000000000001');
     RAISE EXCEPTION 'anon unexpectedly executed increment_download_count';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 END
 $anon_denial$;
 RESET ROLE;
 
-SELECT 'PASS: only active visitors and administrators can increment download counts' AS result;
+SELECT 'PASS: missing guard fails closed; only active visitors and administrators can increment download counts' AS result;
