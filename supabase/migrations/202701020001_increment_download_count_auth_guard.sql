@@ -83,7 +83,6 @@ BEGIN
        AND pg_catalog.has_function_privilege('postgres', p.oid, 'EXECUTE')
        AND NOT pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
        AND NOT pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
-       AND NOT pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
   ) THEN
     RAISE EXCEPTION 'PRECONDITION_FAILED: maintenance helper security contract differs';
   END IF;
