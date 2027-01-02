@@ -68,6 +68,16 @@ END
 $auth_fixture$;
 
 CREATE SCHEMA IF NOT EXISTS auth;
+CREATE SCHEMA IF NOT EXISTS private;
+CREATE OR REPLACE FUNCTION private.maintenance_scope_is_active(p_scope text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+AS $maintenance$
+  SELECT p_scope = 'downloads_app'
+     AND COALESCE(current_setting('test.maintenance_downloads_app', true), 'off') = 'on'
+$maintenance$;
+
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid
 LANGUAGE sql
@@ -176,7 +186,32 @@ BEGIN
 END
 $mismatched_inactive_flag_denial$;
 
+SELECT set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000002', false);
+SELECT set_config('test.maintenance_downloads_app', 'on', false);
+DO $maintenance_block$
+BEGIN
+  BEGIN
+    PERFORM public.increment_download_count('10000000-0000-4000-8000-000000000001');
+    RAISE EXCEPTION 'Active downloads maintenance unexpectedly allowed counter increment';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM <> 'MAINTENANCE_ACTIVE' THEN RAISE; END IF;
+  END;
+END
+$maintenance_block$;
+RESET ROLE;
+
+DO $maintenance_no_mutation$
+BEGIN
+  IF (SELECT download_count FROM public.download_files
+      WHERE id='10000000-0000-4000-8000-000000000001') <> 2 THEN
+    RAISE EXCEPTION 'Maintenance-blocked counter call changed the count';
+  END IF;
+END
+$maintenance_no_mutation$;
+
+SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000005', false);
+SELECT set_config('test.maintenance_downloads_app', 'off', false);
 SELECT public.increment_download_count('10000000-0000-4000-8000-000000000001');
 RESET ROLE;
 
