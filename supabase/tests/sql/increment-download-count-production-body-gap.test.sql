@@ -62,6 +62,7 @@ SELECT 'CONFIRMED: exact Production body permits anon to increment a published f
 
 -- Create the auth/profile fixtures required by the candidate forward migration.
 CREATE SCHEMA IF NOT EXISTS auth;
+CREATE SCHEMA IF NOT EXISTS private AUTHORIZATION postgres;
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid
 LANGUAGE sql
