@@ -45,6 +45,9 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'authenticated') THEN
     RAISE EXCEPTION 'PRECONDITION_FAILED: Supabase anon/authenticated roles are required';
   END IF;
+  IF pg_catalog.to_regprocedure('private.maintenance_scope_is_active(text)') IS NULL THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: private.maintenance_scope_is_active(text) is required';
+  END IF;
 END
 $preflight$;
 
@@ -78,6 +81,13 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Active visitor account or administrator required'
       USING ERRCODE = '42501';
+  END IF;
+
+  IF private.maintenance_scope_is_active('downloads_app') THEN
+    RAISE EXCEPTION USING
+      ERRCODE = 'P0001',
+      MESSAGE = 'MAINTENANCE_ACTIVE',
+      DETAIL = 'downloads_app';
   END IF;
 
   UPDATE public.download_files
