@@ -135,7 +135,9 @@ BEGIN
      INTO v_maintenance_active
     USING 'downloads_app';
 
-  IF v_maintenance_active IS TRUE THEN
+  -- Only an explicit FALSE means maintenance is inactive. TRUE or NULL
+  -- must block the counter update (fail closed).
+  IF v_maintenance_active IS DISTINCT FROM FALSE THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
       MESSAGE = 'MAINTENANCE_ACTIVE',
