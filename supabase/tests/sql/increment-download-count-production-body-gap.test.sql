@@ -145,8 +145,11 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $maintenance$
-  SELECT p_scope = 'downloads_app'
-     AND COALESCE(pg_catalog.current_setting('test.maintenance_downloads_app', true), 'off') = 'on'
+  SELECT CASE
+    WHEN pg_catalog.current_setting('test.maintenance_downloads_app', true) = 'null' THEN NULL
+    ELSE p_scope = 'downloads_app'
+      AND COALESCE(pg_catalog.current_setting('test.maintenance_downloads_app', true), 'off') = 'on'
+  END
 $maintenance$;
 REVOKE ALL ON FUNCTION private.maintenance_scope_is_active(text)
   FROM PUBLIC, anon, authenticated, service_role;
@@ -261,6 +264,31 @@ BEGIN
   END IF;
 END
 $maintenance_no_mutation$;
+
+-- A NULL maintenance-helper result is not proof that maintenance is inactive.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000002', false);
+SELECT set_config('test.maintenance_downloads_app', 'null', false);
+DO $maintenance_null_block$
+BEGIN
+  BEGIN
+    PERFORM public.increment_download_count('10000000-0000-4000-8000-000000000001');
+    RAISE EXCEPTION 'NULL maintenance state unexpectedly allowed counter increment';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM <> 'MAINTENANCE_ACTIVE' THEN RAISE; END IF;
+  END;
+END
+$maintenance_null_block$;
+RESET ROLE;
+
+DO $maintenance_null_no_mutation$
+BEGIN
+  IF (SELECT download_count FROM public.download_files
+      WHERE id='10000000-0000-4000-8000-000000000001') <> 2 THEN
+    RAISE EXCEPTION 'NULL maintenance state must not change the counter';
+  END IF;
+END
+$maintenance_null_no_mutation$;
 
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000005', false);
