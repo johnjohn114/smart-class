@@ -1,10 +1,16 @@
 -- Forward-only authorization repair for the download counter RPC.
--- Apply only after confirming the live function/table definitions and reviewing
--- all trusted backend call sites. This migration changes no rows or table ACLs.
+-- The maintenance subsystem is not installed in every environment yet.
+-- Until its trusted helper exists, this RPC fails closed for counter updates;
+-- the frontend may still continue the actual file download after logging a warning.
+-- This migration changes no rows or table ACLs.
 
 BEGIN;
 
 DO $preflight$
+DECLARE
+  v_function_owner name;
+  v_private_owner name;
+  v_helper_oid oid := pg_catalog.to_regprocedure('private.maintenance_scope_is_active(text)');
 BEGIN
   IF pg_catalog.to_regprocedure('public.increment_download_count(uuid)') IS NULL THEN
     RAISE EXCEPTION 'PRECONDITION_FAILED: public.increment_download_count(uuid) is required';
@@ -42,11 +48,44 @@ BEGIN
     RAISE EXCEPTION 'PRECONDITION_FAILED: expected authorization/counter columns are missing';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'anon')
-     OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'authenticated') THEN
-    RAISE EXCEPTION 'PRECONDITION_FAILED: Supabase anon/authenticated roles are required';
+     OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'authenticated')
+     OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'service_role')
+     OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'postgres') THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: expected Supabase roles are required';
   END IF;
-  IF pg_catalog.to_regprocedure('private.maintenance_scope_is_active(text)') IS NULL THEN
-    RAISE EXCEPTION 'PRECONDITION_FAILED: private.maintenance_scope_is_active(text) is required';
+
+  SELECT pg_catalog.pg_get_userbyid(p.proowner)
+    INTO v_function_owner
+    FROM pg_catalog.pg_proc p
+   WHERE p.oid = pg_catalog.to_regprocedure('public.increment_download_count(uuid)');
+  IF v_function_owner <> 'postgres' THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: increment_download_count owner must be postgres';
+  END IF;
+
+  SELECT pg_catalog.pg_get_userbyid(n.nspowner)
+    INTO v_private_owner
+    FROM pg_catalog.pg_namespace n
+   WHERE n.nspname = 'private';
+  IF v_private_owner IS DISTINCT FROM 'postgres' THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: private schema must exist and be owned by postgres';
+  END IF;
+
+  -- If the maintenance helper is already installed, require its exact
+  -- SECURITY DEFINER/owner/search_path/ACL contract before depending on it.
+  IF v_helper_oid IS NOT NULL AND NOT EXISTS (
+    SELECT 1
+      FROM pg_catalog.pg_proc p
+     WHERE p.oid = v_helper_oid
+       AND pg_catalog.pg_get_userbyid(p.proowner) = 'postgres'
+       AND p.prosecdef IS TRUE
+       AND p.proconfig @> ARRAY['search_path=""']
+       AND pg_catalog.pg_get_function_result(p.oid) = 'boolean'
+       AND pg_catalog.has_function_privilege('postgres', p.oid, 'EXECUTE')
+       AND NOT pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+       AND NOT pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+       AND NOT pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+  ) THEN
+    RAISE EXCEPTION 'PRECONDITION_FAILED: maintenance helper security contract differs';
   END IF;
 END
 $preflight$;
@@ -59,6 +98,7 @@ SET search_path = ''
 AS $function$
 DECLARE
   v_user_id uuid := auth.uid();
+  v_maintenance_active boolean;
 BEGIN
   IF v_user_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required'
@@ -83,7 +123,20 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  IF private.maintenance_scope_is_active('downloads_app') THEN
+  -- Use dynamic SQL so the RPC can be installed before the separate
+  -- maintenance subsystem migration. Missing helper => fail closed.
+  IF pg_catalog.to_regprocedure('private.maintenance_scope_is_active(text)') IS NULL THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '55000',
+      MESSAGE = 'MAINTENANCE_GUARD_UNAVAILABLE',
+      DETAIL = 'downloads_app';
+  END IF;
+
+  EXECUTE 'SELECT private.maintenance_scope_is_active($1)'
+     INTO v_maintenance_active
+    USING 'downloads_app';
+
+  IF v_maintenance_active IS TRUE THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
       MESSAGE = 'MAINTENANCE_ACTIVE',
